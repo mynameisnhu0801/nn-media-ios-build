@@ -1,0 +1,53 @@
+name: Build N&N Web iOS (.ipa)
+
+on:
+  push:
+    branches: [main, develop]
+    paths:
+      - "NN-Browser/ios/**"
+      - ".github/workflows/build_nn_web_ios.yml"
+  workflow_dispatch:
+
+jobs:
+  build-ios-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: NN-Browser/ios
+        run: xcodegen generate
+
+      - name: Build unsigned NNWeb.app (Release, iphoneos)
+        working-directory: NN-Browser/ios
+        run: |
+          xcodebuild \
+            -project NNWeb.xcodeproj \
+            -scheme NNWeb \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package NN-Web.ipa
+        working-directory: NN-Browser/ios
+        run: |
+          mkdir -p dist/Payload
+          cp -R build/Build/Products/Release-iphoneos/NNWeb.app dist/Payload/
+          cd dist
+          zip -qry NN-Web.ipa Payload
+          ls -lh NN-Web.ipa
+
+      - name: Upload NN-Web.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NN-Web-iOS-IPA
+          path: NN-Browser/ios/dist/NN-Web.ipa
+          retention-days: 30

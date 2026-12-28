@@ -1,0 +1,63 @@
+name: NNWeb
+options:
+  bundleIdPrefix: vn.id.sys
+  deploymentTarget:
+    iOS: "15.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "6.2.7"
+    CURRENT_PROJECT_VERSION: "627"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    GENERATE_INFOPLIST_FILE: "NO"
+targets:
+  NNWeb:
+    type: application
+    platform: iOS
+    sources:
+      - path: NNWeb
+        excludes:
+          - Info.plist
+          - Info-CarPlay.plist
+          - NNCarPlay.entitlements
+          - NNCarPlaySceneDelegate.swift
+          - NNPhoneSceneDelegate.swift
+    dependencies:
+      - sdk: LocalAuthentication.framework
+      - sdk: Speech.framework
+      - sdk: MediaToolbox.framework
+      - sdk: AudioToolbox.framework
+    settings:
+      base:
+        INFOPLIST_FILE: NNWeb/Info.plist
+        GENERATE_INFOPLIST_FILE: "NO"
+        PRODUCT_BUNDLE_IDENTIFIER: vn.id.sys.nnweb
+        PRODUCT_NAME: NNWeb
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+
+  NNWebCarPlay:
+    type: application
+    platform: iOS
+    sources:
+      - path: NNWeb
+        excludes:
+          - Info.plist
+          - Info-CarPlay.plist
+          - NNCarPlay.entitlements
+    dependencies:
+      - sdk: CarPlay.framework
+      - sdk: LocalAuthentication.framework
+      - sdk: Speech.framework
+      - sdk: MediaToolbox.framework
+      - sdk: AudioToolbox.framework
+    settings:
+      base:
+        INFOPLIST_FILE: NNWeb/Info-CarPlay.plist
+        CODE_SIGN_ENTITLEMENTS: NNWeb/NNCarPlay.entitlements
+        GENERATE_INFOPLIST_FILE: "NO"
+        PRODUCT_BUNDLE_IDENTIFIER: vn.id.sys.nnweb.carplay
+        PRODUCT_NAME: NNCarPlay
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
