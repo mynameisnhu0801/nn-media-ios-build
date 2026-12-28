@@ -8,15 +8,40 @@ on:
       - ".github/workflows/build_nn_web_ios.yml"
   workflow_dispatch:
 
+concurrency:
+  group: ios-ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-ios-ipa:
     runs-on: macos-15
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
+      - name: Cache XcodeGen & Xcode DerivedData
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/xcodegen
+            NN-Browser/ios/build/Build/Intermediates.noindex
+          key: ios-v630-${{ runner.os }}-${{ hashFiles('NN-Browser/ios/project.yml') }}
+          restore-keys: |
+            ios-v630-${{ runner.os }}-
+
+      - name: Install XcodeGen (2s prebuilt binary)
+        run: |
+          if [ ! -x "$HOME/.cache/xcodegen/bin/xcodegen" ]; then
+            mkdir -p "$HOME/.cache/xcodegen"
+            curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/latest/download/xcodegen.zip -o /tmp/xcodegen.zip
+            unzip -qo /tmp/xcodegen.zip -d /tmp/xg
+            cp -R /tmp/xg/xcodegen/* "$HOME/.cache/xcodegen/"
+            chmod +x "$HOME/.cache/xcodegen/bin/xcodegen"
+          fi
+          echo "$HOME/.cache/xcodegen/bin" >> "$GITHUB_PATH"
 
       - name: Generate Xcode project
         working-directory: NN-Browser/ios
@@ -34,6 +59,7 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
+            -jobs $(sysctl -n hw.ncpu) \
             build
 
       - name: Package NN-Web.ipa
