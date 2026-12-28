@@ -2353,6 +2353,17 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         if message.name == "nnMediaBg" {
             if let dict = message.body as? [String: Any] {
+                if let action = dict["action"] as? String, action == "openInNativeWeb",
+                   let rawUrl = dict["url"] as? String {
+                    let targetUrl = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if targetUrl.hasPrefix("http://") || targetUrl.hasPrefix("https://") {
+                        DispatchQueue.main.async {
+                            self.switchWorkspace(.web)
+                            self.createTab(initialUrl: targetUrl, incognito: false)
+                        }
+                        return
+                    }
+                }
                 if (dict["authUnlocked"] as? Bool) == true {
                     let passTok = dict["passToken"] as? String
                     DispatchQueue.main.async {
