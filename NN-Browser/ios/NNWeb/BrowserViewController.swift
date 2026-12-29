@@ -1504,6 +1504,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         mediaWebView.isHidden = (ws != .media)
         shellStack.isHidden = (ws != .web)
         cloudWebView.isHidden = (ws != .cloud)
+        if !isWebFullscreen {
+            if ws == .media {
+                NSLayoutConstraint.deactivate(superStackSafeConstraints)
+                NSLayoutConstraint.activate(superStackFullConstraints)
+                mediaWebView?.scrollView.contentInsetAdjustmentBehavior = .never
+            } else {
+                NSLayoutConstraint.deactivate(superStackFullConstraints)
+                NSLayoutConstraint.activate(superStackSafeConstraints)
+            }
+        }
         applyWebTheme()
 
         for (idx, btn) in ecoButtons.enumerated() {
@@ -2670,8 +2680,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 }
                 AppDelegate.applyOrientation(portrait ? .portrait : .landscape, preferred: portrait ? .portrait : .landscapeRight)
             } else {
-                NSLayoutConstraint.deactivate(self.superStackFullConstraints)
-                NSLayoutConstraint.activate(self.superStackSafeConstraints)
+                if self.activeWorkspace == .media {
+                    NSLayoutConstraint.deactivate(self.superStackSafeConstraints)
+                    NSLayoutConstraint.activate(self.superStackFullConstraints)
+                } else {
+                    NSLayoutConstraint.deactivate(self.superStackFullConstraints)
+                    NSLayoutConstraint.activate(self.superStackSafeConstraints)
+                }
                 self.topBar.isHidden = false
                 self.dockStack.isHidden = false
                 self.edgeHandleBtn.isHidden = false
@@ -2729,7 +2744,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             superStack.topAnchor.constraint(equalTo: view.topAnchor),
             superStack.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ]
-        NSLayoutConstraint.activate(superStackSafeConstraints + [
+        NSLayoutConstraint.activate(superStackFullConstraints + [
             superStack.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             superStack.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
