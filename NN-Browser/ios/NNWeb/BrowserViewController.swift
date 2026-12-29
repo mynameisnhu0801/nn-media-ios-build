@@ -143,14 +143,26 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let shieldToast = UILabel()
     private var toastHideWork: DispatchWorkItem?
 
-    // Server-outage 30s auto-retry & standalone YouTube fallback (zero server dependency)
+    // Server-outage & Airplane Mode Offline Hub (Obsidian & Liquid Platinum Glass + Native Offline Music Player)
     private let serverOutageOverlay = UIView()
-    private let outageSpinner = UIActivityIndicatorView(style: .large)
+    private let outageSpinner = UIActivityIndicatorView(style: .medium)
     private let outageTitleLabel = UILabel()
     private let outageDescLabel = UILabel()
     private let outageCountdownLabel = UILabel()
     private let outageRetryNowBtn = UIButton(type: .system)
     private let outageYouTubeBtn = UIButton(type: .system)
+    private let outageOfflineCard = UIView()
+    private let outageOfflineHeaderLabel = UILabel()
+    private let outagePlayAllBtn = UIButton(type: .system)
+    private let outageOfflineNowPlayingBar = UIView()
+    private let outageNowTitleLabel = UILabel()
+    private let outageNowArtistLabel = UILabel()
+    private let outagePlayPauseBtn = UIButton(type: .system)
+    private let outageNextBtn = UIButton(type: .system)
+    private let outageOfflineScroll = UIScrollView()
+    private let outageOfflineStack = UIStackView()
+    private var outageOfflineTracks: [[String: Any]] = []
+    private var outageCurrentOfflineIndex: Int = -1
     private let youtubeReturnPill = UIButton(type: .system)
     private var outageTimer: Timer?
     private var outageSecondsLeft: Int = 30
@@ -284,6 +296,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 self.mediaWebView?.evaluateJavaScript(js, completionHandler: nil)
                 if online && wasOffline {
                     NNNativeAudioEngine.shared.recoverAfterNetworkReconnect()
+                    if self.outageInProgress {
+                        self.probeServerHealthNow()
+                    }
                 }
             }
         }
@@ -873,6 +888,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                   let data = try? JSONSerialization.data(withJSONObject: evt),
                   let json = String(data: data, encoding: .utf8) else { return }
             DispatchQueue.main.async {
+                if self.outageInProgress, (evt["type"] as? String) == "ended", !self.outageOfflineTracks.isEmpty {
+                    self.outagePlayNextOfflineTapped()
+                }
                 self.mediaWebView?.evaluateJavaScript("window.__nnNativeAudioEvent&&window.__nnNativeAudioEvent(\(json));")
             }
         }
@@ -3069,80 +3087,243 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         buildServerOutageOverlay()
     }
 
-    // MARK: - Server Outage Auto-Retry (30s) & Standalone YouTube Fallback
+    // MARK: - Unified Obsidian & Liquid Platinum Offline Hub + Native Offline Music Player
     private func buildServerOutageOverlay() {
         serverOutageOverlay.isHidden = true
-        serverOutageOverlay.backgroundColor = UIColor(red: 0.031, green: 0.039, blue: 0.059, alpha: 0.98)
+        serverOutageOverlay.backgroundColor = UIColor(red: 0.031, green: 0.039, blue: 0.059, alpha: 0.99)
         serverOutageOverlay.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(serverOutageOverlay)
 
+        let rootScroll = UIScrollView()
+        rootScroll.showsVerticalScrollIndicator = false
+        rootScroll.alwaysBounceVertical = true
+        rootScroll.translatesAutoresizingMaskIntoConstraints = false
+        serverOutageOverlay.addSubview(rootScroll)
+
+        let rootStack = UIStackView()
+        rootStack.axis = .vertical
+        rootStack.spacing = 14
+        rootStack.alignment = .fill
+        rootStack.translatesAutoresizingMaskIntoConstraints = false
+        rootScroll.addSubview(rootStack)
+
+        // 1. Top Obsidian Frosted Glass Status Card
         let card = UIView()
-        card.backgroundColor = UIColor(red: 0.075, green: 0.088, blue: 0.118, alpha: 1.0)
+        card.backgroundColor = UIColor(red: 0.071, green: 0.086, blue: 0.118, alpha: 0.92)
         card.layer.cornerRadius = 22
         card.layer.borderWidth = 1
-        card.layer.borderColor = UIColor(white: 1, alpha: 0.11).cgColor
+        card.layer.borderColor = UIColor(white: 1, alpha: 0.13).cgColor
         card.translatesAutoresizingMaskIntoConstraints = false
-        serverOutageOverlay.addSubview(card)
 
-        outageSpinner.color = UIColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 1.0)
+        let headerRow = UIStackView()
+        headerRow.axis = .horizontal
+        headerRow.spacing = 12
+        headerRow.alignment = .center
+
+        let badgeBox = UIView()
+        badgeBox.backgroundColor = UIColor(white: 1, alpha: 0.08)
+        badgeBox.layer.cornerRadius = 14
+        badgeBox.layer.borderWidth = 0.8
+        badgeBox.layer.borderColor = UIColor(white: 1, alpha: 0.14).cgColor
+        badgeBox.translatesAutoresizingMaskIntoConstraints = false
+        badgeBox.widthAnchor.constraint(equalToConstant: 42).isActive = true
+        badgeBox.heightAnchor.constraint(equalToConstant: 42).isActive = true
+
+        outageSpinner.color = UIColor(red: 0.945, green: 0.961, blue: 0.976, alpha: 1.0)
         outageSpinner.hidesWhenStopped = false
         outageSpinner.translatesAutoresizingMaskIntoConstraints = false
+        badgeBox.addSubview(outageSpinner)
+        NSLayoutConstraint.activate([
+            outageSpinner.centerXAnchor.constraint(equalTo: badgeBox.centerXAnchor),
+            outageSpinner.centerYAnchor.constraint(equalTo: badgeBox.centerYAnchor)
+        ])
 
-        outageTitleLabel.text = "Đang kết nối lại máy chủ N&N..."
-        outageTitleLabel.font = .boldSystemFont(ofSize: 19)
-        outageTitleLabel.textColor = .white
-        outageTitleLabel.textAlignment = .center
-        outageTitleLabel.numberOfLines = 0
+        let titleCol = UIStackView()
+        titleCol.axis = .vertical
+        titleCol.spacing = 3
 
-        outageDescLabel.text = "Ứng dụng đang tự động thử kết nối lại liên tục để giữ nguyên toàn bộ dữ liệu tài khoản của bạn."
-        outageDescLabel.font = .systemFont(ofSize: 13.5)
-        outageDescLabel.textColor = UIColor(red: 0.65, green: 0.71, blue: 0.80, alpha: 1.0)
-        outageDescLabel.textAlignment = .center
+        outageTitleLabel.text = "Chế độ Ngoại tuyến"
+        outageTitleLabel.font = .systemFont(ofSize: 17, weight: .bold)
+        outageTitleLabel.textColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 1.0)
+        outageTitleLabel.textAlignment = .left
+        outageTitleLabel.numberOfLines = 2
+
+        outageDescLabel.text = "Không có kết nối Internet. Bạn vẫn có thể phát toàn bộ nhạc đã tải bên dưới."
+        outageDescLabel.font = .systemFont(ofSize: 12.5, weight: .regular)
+        outageDescLabel.textColor = UIColor(red: 0.580, green: 0.639, blue: 0.722, alpha: 1.0)
+        outageDescLabel.textAlignment = .left
         outageDescLabel.numberOfLines = 0
 
-        outageCountdownLabel.text = "Tự động thử kết nối liên tục • 30s"
-        outageCountdownLabel.font = .monospacedDigitSystemFont(ofSize: 13.5, weight: .semibold)
-        outageCountdownLabel.textColor = UIColor(red: 0.99, green: 0.85, blue: 0.42, alpha: 1.0)
+        titleCol.addArrangedSubview(outageTitleLabel)
+        titleCol.addArrangedSubview(outageDescLabel)
+        headerRow.addArrangedSubview(badgeBox)
+        headerRow.addArrangedSubview(titleCol)
+
+        outageCountdownLabel.text = "Tự động kết nối lại khi có mạng • 30s"
+        outageCountdownLabel.font = .monospacedDigitSystemFont(ofSize: 12.5, weight: .semibold)
+        outageCountdownLabel.textColor = UIColor(red: 0.796, green: 0.835, blue: 0.882, alpha: 1.0)
         outageCountdownLabel.textAlignment = .center
-        outageCountdownLabel.backgroundColor = UIColor(red: 0.99, green: 0.85, blue: 0.42, alpha: 0.12)
-        outageCountdownLabel.layer.cornerRadius = 10
+        outageCountdownLabel.backgroundColor = UIColor(white: 1, alpha: 0.06)
+        outageCountdownLabel.layer.cornerRadius = 11
+        outageCountdownLabel.layer.borderWidth = 0.7
+        outageCountdownLabel.layer.borderColor = UIColor(white: 1, alpha: 0.10).cgColor
         outageCountdownLabel.clipsToBounds = true
         outageCountdownLabel.translatesAutoresizingMaskIntoConstraints = false
 
-        outageRetryNowBtn.setTitle("↻ Thử kết nối ngay", for: .normal)
-        outageRetryNowBtn.setTitleColor(.white, for: .normal)
-        outageRetryNowBtn.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-        outageRetryNowBtn.backgroundColor = UIColor(white: 1, alpha: 0.10)
+        outageRetryNowBtn.setTitle("  Thử kết nối lại", for: .normal)
+        outageRetryNowBtn.setImage(NNIconKit.image(.reload, size: 15, strokeWidth: 2.0), for: .normal)
+        outageRetryNowBtn.tintColor = UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0)
+        outageRetryNowBtn.setTitleColor(UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0), for: .normal)
+        outageRetryNowBtn.titleLabel?.font = .systemFont(ofSize: 14, weight: .bold)
+        outageRetryNowBtn.backgroundColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
         outageRetryNowBtn.layer.cornerRadius = 13
-        outageRetryNowBtn.layer.borderWidth = 1
-        outageRetryNowBtn.layer.borderColor = UIColor(white: 1, alpha: 0.15).cgColor
         outageRetryNowBtn.addTarget(self, action: #selector(outageRetryNowTapped), for: .touchUpInside)
 
-        outageYouTubeBtn.setTitle("▶ Chuyển về YouTube gốc", for: .normal)
-        outageYouTubeBtn.setTitleColor(.white, for: .normal)
-        outageYouTubeBtn.titleLabel?.font = .boldSystemFont(ofSize: 15.5)
-        outageYouTubeBtn.backgroundColor = UIColor(red: 1.0, green: 0.23, blue: 0.36, alpha: 1.0)
+        outageYouTubeBtn.setTitle("  Mở YouTube gốc", for: .normal)
+        outageYouTubeBtn.setImage(NNIconKit.image(.play, size: 14, strokeWidth: 2.0), for: .normal)
+        outageYouTubeBtn.tintColor = UIColor(red: 0.945, green: 0.961, blue: 0.976, alpha: 1.0)
+        outageYouTubeBtn.setTitleColor(UIColor(red: 0.945, green: 0.961, blue: 0.976, alpha: 1.0), for: .normal)
+        outageYouTubeBtn.titleLabel?.font = .systemFont(ofSize: 14, weight: .semibold)
+        outageYouTubeBtn.backgroundColor = UIColor(white: 1, alpha: 0.08)
         outageYouTubeBtn.layer.cornerRadius = 13
+        outageYouTubeBtn.layer.borderWidth = 1
+        outageYouTubeBtn.layer.borderColor = UIColor(white: 1, alpha: 0.15).cgColor
         outageYouTubeBtn.isHidden = true
         outageYouTubeBtn.addTarget(self, action: #selector(switchToStandaloneYouTubeTapped), for: .touchUpInside)
 
-        let stack = UIStackView(arrangedSubviews: [
-            outageSpinner,
-            outageTitleLabel,
-            outageDescLabel,
+        let cardStack = UIStackView(arrangedSubviews: [
+            headerRow,
             outageCountdownLabel,
             outageRetryNowBtn,
             outageYouTubeBtn
         ])
-        stack.axis = .vertical
-        stack.spacing = 14
-        stack.alignment = .fill
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        card.addSubview(stack)
+        cardStack.axis = .vertical
+        cardStack.spacing = 12
+        cardStack.alignment = .fill
+        cardStack.translatesAutoresizingMaskIntoConstraints = false
+        card.addSubview(cardStack)
+        NSLayoutConstraint.activate([
+            cardStack.topAnchor.constraint(equalTo: card.topAnchor, constant: 18),
+            cardStack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -18),
+            cardStack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 16),
+            cardStack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -16),
+            outageCountdownLabel.heightAnchor.constraint(equalToConstant: 34),
+            outageRetryNowBtn.heightAnchor.constraint(equalToConstant: 44),
+            outageYouTubeBtn.heightAnchor.constraint(equalToConstant: 44)
+        ])
+
+        // 2. Native Offline Music Player Card (100% Airplane Mode playback via NNNativeAudioEngine!)
+        outageOfflineCard.backgroundColor = UIColor(red: 0.071, green: 0.086, blue: 0.118, alpha: 0.92)
+        outageOfflineCard.layer.cornerRadius = 22
+        outageOfflineCard.layer.borderWidth = 1
+        outageOfflineCard.layer.borderColor = UIColor(white: 1, alpha: 0.13).cgColor
+        outageOfflineCard.isHidden = true
+        outageOfflineCard.translatesAutoresizingMaskIntoConstraints = false
+
+        let offHeadRow = UIStackView()
+        offHeadRow.axis = .horizontal
+        offHeadRow.spacing = 8
+        offHeadRow.alignment = .center
+
+        let offIcon = UIImageView(image: NNIconKit.image(.downloadTray, size: 16, strokeWidth: 1.9))
+        offIcon.tintColor = UIColor(red: 0.945, green: 0.961, blue: 0.976, alpha: 1.0)
+        offIcon.translatesAutoresizingMaskIntoConstraints = false
+        offIcon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        offIcon.heightAnchor.constraint(equalToConstant: 18).isActive = true
+
+        outageOfflineHeaderLabel.text = "NHẠC ĐÃ TẢI TRÊN MÁY"
+        outageOfflineHeaderLabel.font = .systemFont(ofSize: 12, weight: .bold)
+        outageOfflineHeaderLabel.textColor = UIColor(red: 0.886, green: 0.910, blue: 0.941, alpha: 1.0)
+
+        outagePlayAllBtn.setTitle("Phát tất cả", for: .normal)
+        outagePlayAllBtn.setTitleColor(UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0), for: .normal)
+        outagePlayAllBtn.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
+        outagePlayAllBtn.backgroundColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
+        outagePlayAllBtn.layer.cornerRadius = 14
+        outagePlayAllBtn.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        outagePlayAllBtn.addTarget(self, action: #selector(outagePlayAllOfflineTapped), for: .touchUpInside)
+
+        offHeadRow.addArrangedSubview(offIcon)
+        offHeadRow.addArrangedSubview(outageOfflineHeaderLabel)
+        offHeadRow.addArrangedSubview(UIView())
+        offHeadRow.addArrangedSubview(outagePlayAllBtn)
+
+        // Compact Now Playing Bar inside Offline Card
+        outageOfflineNowPlayingBar.backgroundColor = UIColor(white: 1, alpha: 0.08)
+        outageOfflineNowPlayingBar.layer.cornerRadius = 15
+        outageOfflineNowPlayingBar.layer.borderWidth = 0.8
+        outageOfflineNowPlayingBar.layer.borderColor = UIColor(white: 1, alpha: 0.16).cgColor
+        outageOfflineNowPlayingBar.isHidden = true
+
+        outageNowTitleLabel.font = .systemFont(ofSize: 13.5, weight: .bold)
+        outageNowTitleLabel.textColor = .white
+        outageNowTitleLabel.lineBreakMode = .byTruncatingTail
+
+        outageNowArtistLabel.font = .systemFont(ofSize: 11.5, weight: .medium)
+        outageNowArtistLabel.textColor = UIColor(red: 0.64, green: 0.71, blue: 0.80, alpha: 1.0)
+        outageNowArtistLabel.lineBreakMode = .byTruncatingTail
+
+        let nowTextCol = UIStackView(arrangedSubviews: [outageNowTitleLabel, outageNowArtistLabel])
+        nowTextCol.axis = .vertical
+        nowTextCol.spacing = 2
+
+        outagePlayPauseBtn.setImage(NNIconKit.image(.pause, size: 16, strokeWidth: 2.0), for: .normal)
+        outagePlayPauseBtn.tintColor = UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0)
+        outagePlayPauseBtn.backgroundColor = UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
+        outagePlayPauseBtn.layer.cornerRadius = 17
+        outagePlayPauseBtn.translatesAutoresizingMaskIntoConstraints = false
+        outagePlayPauseBtn.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        outagePlayPauseBtn.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        outagePlayPauseBtn.addTarget(self, action: #selector(outageTogglePlayPauseTapped), for: .touchUpInside)
+
+        outageNextBtn.setImage(NNIconKit.image(.seekForward, size: 15, strokeWidth: 2.0), for: .normal)
+        outageNextBtn.tintColor = .white
+        outageNextBtn.backgroundColor = UIColor(white: 1, alpha: 0.10)
+        outageNextBtn.layer.cornerRadius = 17
+        outageNextBtn.translatesAutoresizingMaskIntoConstraints = false
+        outageNextBtn.widthAnchor.constraint(equalToConstant: 34).isActive = true
+        outageNextBtn.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        outageNextBtn.addTarget(self, action: #selector(outagePlayNextOfflineTapped), for: .touchUpInside)
+
+        let nowRow = UIStackView(arrangedSubviews: [nowTextCol, outagePlayPauseBtn, outageNextBtn])
+        nowRow.axis = .horizontal
+        nowRow.spacing = 8
+        nowRow.alignment = .center
+        nowRow.translatesAutoresizingMaskIntoConstraints = false
+        outageOfflineNowPlayingBar.addSubview(nowRow)
+        NSLayoutConstraint.activate([
+            nowRow.topAnchor.constraint(equalTo: outageOfflineNowPlayingBar.topAnchor, constant: 10),
+            nowRow.bottomAnchor.constraint(equalTo: outageOfflineNowPlayingBar.bottomAnchor, constant: -10),
+            nowRow.leadingAnchor.constraint(equalTo: outageOfflineNowPlayingBar.leadingAnchor, constant: 12),
+            nowRow.trailingAnchor.constraint(equalTo: outageOfflineNowPlayingBar.trailingAnchor, constant: -10)
+        ])
+
+        outageOfflineStack.axis = .vertical
+        outageOfflineStack.spacing = 6
+        outageOfflineStack.alignment = .fill
+        outageOfflineStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let offCardStack = UIStackView(arrangedSubviews: [offHeadRow, outageOfflineNowPlayingBar, outageOfflineStack])
+        offCardStack.axis = .vertical
+        offCardStack.spacing = 12
+        offCardStack.alignment = .fill
+        offCardStack.translatesAutoresizingMaskIntoConstraints = false
+        outageOfflineCard.addSubview(offCardStack)
+        NSLayoutConstraint.activate([
+            offCardStack.topAnchor.constraint(equalTo: outageOfflineCard.topAnchor, constant: 16),
+            offCardStack.bottomAnchor.constraint(equalTo: outageOfflineCard.bottomAnchor, constant: -16),
+            offCardStack.leadingAnchor.constraint(equalTo: outageOfflineCard.leadingAnchor, constant: 14),
+            offCardStack.trailingAnchor.constraint(equalTo: outageOfflineCard.trailingAnchor, constant: -14)
+        ])
+
+        rootStack.addArrangedSubview(card)
+        rootStack.addArrangedSubview(outageOfflineCard)
 
         // Compact floating pill while browsing standalone YouTube to jump back to N&N once online
         youtubeReturnPill.isHidden = true
-        youtubeReturnPill.setTitle("↺ Thử về N&N", for: .normal)
+        youtubeReturnPill.setTitle("  Thử về N&N", for: .normal)
+        youtubeReturnPill.setImage(NNIconKit.image(.reload, size: 13, strokeWidth: 2.0), for: .normal)
+        youtubeReturnPill.tintColor = .white
         youtubeReturnPill.setTitleColor(.white, for: .normal)
         youtubeReturnPill.titleLabel?.font = .systemFont(ofSize: 12.5, weight: .bold)
         youtubeReturnPill.backgroundColor = UIColor(red: 0.08, green: 0.10, blue: 0.14, alpha: 0.90)
@@ -3160,28 +3341,183 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             serverOutageOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             serverOutageOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
 
-            card.centerYAnchor.constraint(equalTo: serverOutageOverlay.centerYAnchor),
-            card.leadingAnchor.constraint(equalTo: serverOutageOverlay.leadingAnchor, constant: 22),
-            card.trailingAnchor.constraint(equalTo: serverOutageOverlay.trailingAnchor, constant: -22),
+            rootScroll.topAnchor.constraint(equalTo: serverOutageOverlay.safeAreaLayoutGuide.topAnchor),
+            rootScroll.bottomAnchor.constraint(equalTo: serverOutageOverlay.safeAreaLayoutGuide.bottomAnchor),
+            rootScroll.leadingAnchor.constraint(equalTo: serverOutageOverlay.leadingAnchor),
+            rootScroll.trailingAnchor.constraint(equalTo: serverOutageOverlay.trailingAnchor),
 
-            stack.topAnchor.constraint(equalTo: card.topAnchor, constant: 26),
-            stack.bottomAnchor.constraint(equalTo: card.bottomAnchor, constant: -24),
-            stack.leadingAnchor.constraint(equalTo: card.leadingAnchor, constant: 20),
-            stack.trailingAnchor.constraint(equalTo: card.trailingAnchor, constant: -20),
-
-            outageCountdownLabel.heightAnchor.constraint(equalToConstant: 36),
-            outageRetryNowBtn.heightAnchor.constraint(equalToConstant: 46),
-            outageYouTubeBtn.heightAnchor.constraint(equalToConstant: 48),
+            rootStack.topAnchor.constraint(equalTo: rootScroll.contentLayoutGuide.topAnchor, constant: 24),
+            rootStack.bottomAnchor.constraint(equalTo: rootScroll.contentLayoutGuide.bottomAnchor, constant: -28),
+            rootStack.leadingAnchor.constraint(equalTo: rootScroll.frameLayoutGuide.leadingAnchor, constant: 18),
+            rootStack.trailingAnchor.constraint(equalTo: rootScroll.frameLayoutGuide.trailingAnchor, constant: -18),
 
             youtubeReturnPill.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -14),
             youtubeReturnPill.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -62)
         ])
     }
 
+    private func reloadOutageOfflineTracksUI() {
+        outageOfflineTracks = NNNativeAudioEngine.shared.listOfflineMetadata()
+        for sub in outageOfflineStack.arrangedSubviews {
+            outageOfflineStack.removeArrangedSubview(sub)
+            sub.removeFromSuperview()
+        }
+        guard !outageOfflineTracks.isEmpty else {
+            outageOfflineCard.isHidden = true
+            return
+        }
+        outageOfflineCard.isHidden = false
+        outageOfflineHeaderLabel.text = "NHẠC ĐÃ TẢI TRÊN MÁY (\(outageOfflineTracks.count))"
+        let activeVid = NNNativeAudioEngine.shared.isActive ? NNNativeAudioEngine.shared.currentVideoId : ""
+
+        for (idx, rec) in outageOfflineTracks.enumerated() {
+            let vid = (rec["id"] as? String) ?? ""
+            let title = (rec["title"] as? String) ?? "Untitled"
+            let artist = (rec["channel"] as? String) ?? "N&N Music"
+            let abr = (rec["abr"] as? Int) ?? 128
+            let bytes = (rec["sizeBytes"] as? Int64) ?? Int64((rec["sizeBytes"] as? Int) ?? 0)
+            let mbStr = bytes > 0 ? String(format: " • %.1f MB", Double(bytes) / 1_048_576.0) : ""
+            let isCurrent = !activeVid.isEmpty && activeVid == vid
+
+            let rowBtn = UIButton(type: .system)
+            rowBtn.tag = idx
+            rowBtn.backgroundColor = isCurrent ? UIColor(white: 1, alpha: 0.14) : UIColor(white: 1, alpha: 0.045)
+            rowBtn.layer.cornerRadius = 13
+            rowBtn.layer.borderWidth = 0.7
+            rowBtn.layer.borderColor = isCurrent
+                ? UIColor(white: 1, alpha: 0.34).cgColor
+                : UIColor(white: 1, alpha: 0.08).cgColor
+            rowBtn.addTarget(self, action: #selector(outageOfflineTrackTapped(_:)), for: .touchUpInside)
+
+            let playBadge = UIImageView(image: NNIconKit.image(isCurrent ? .pause : .play, size: 14, strokeWidth: 2.0))
+            playBadge.tintColor = isCurrent ? UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0) : UIColor(red: 0.886, green: 0.910, blue: 0.941, alpha: 1.0)
+            playBadge.contentMode = .center
+            playBadge.backgroundColor = isCurrent ? UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96) : UIColor(white: 1, alpha: 0.08)
+            playBadge.layer.cornerRadius = 15
+            playBadge.isUserInteractionEnabled = false
+            playBadge.translatesAutoresizingMaskIntoConstraints = false
+            playBadge.widthAnchor.constraint(equalToConstant: 30).isActive = true
+            playBadge.heightAnchor.constraint(equalToConstant: 30).isActive = true
+
+            let tLbl = UILabel()
+            tLbl.text = title
+            tLbl.font = .systemFont(ofSize: 13.5, weight: .semibold)
+            tLbl.textColor = .white
+            tLbl.lineBreakMode = .byTruncatingTail
+            tLbl.isUserInteractionEnabled = false
+
+            let sLbl = UILabel()
+            sLbl.text = "\(artist) • \(abr)kbps\(mbStr)"
+            sLbl.font = .systemFont(ofSize: 11.5, weight: .regular)
+            sLbl.textColor = UIColor(red: 0.580, green: 0.639, blue: 0.722, alpha: 1.0)
+            sLbl.lineBreakMode = .byTruncatingTail
+            sLbl.isUserInteractionEnabled = false
+
+            let textCol = UIStackView(arrangedSubviews: [tLbl, sLbl])
+            textCol.axis = .vertical
+            textCol.spacing = 2
+            textCol.isUserInteractionEnabled = false
+
+            let rowStack = UIStackView(arrangedSubviews: [playBadge, textCol])
+            rowStack.axis = .horizontal
+            rowStack.spacing = 10
+            rowStack.alignment = .center
+            rowStack.isUserInteractionEnabled = false
+            rowStack.translatesAutoresizingMaskIntoConstraints = false
+            rowBtn.addSubview(rowStack)
+            NSLayoutConstraint.activate([
+                rowStack.topAnchor.constraint(equalTo: rowBtn.topAnchor, constant: 9),
+                rowStack.bottomAnchor.constraint(equalTo: rowBtn.bottomAnchor, constant: -9),
+                rowStack.leadingAnchor.constraint(equalTo: rowBtn.leadingAnchor, constant: 10),
+                rowStack.trailingAnchor.constraint(equalTo: rowBtn.trailingAnchor, constant: -10)
+            ])
+            outageOfflineStack.addArrangedSubview(rowBtn)
+        }
+        syncOutageNowPlayingBar()
+    }
+
+    private func syncOutageNowPlayingBar() {
+        let eng = NNNativeAudioEngine.shared
+        if eng.isActive && !eng.currentVideoId.isEmpty {
+            outageOfflineNowPlayingBar.isHidden = false
+            outageNowTitleLabel.text = eng.currentTitle.isEmpty ? "N&N Music Offline" : eng.currentTitle
+            outageNowArtistLabel.text = eng.currentArtist.isEmpty ? "Đang phát trên máy" : "\(eng.currentArtist) • Offline DAC"
+            let icon: NNIconKind = eng.isPlaying ? .pause : .play
+            outagePlayPauseBtn.setImage(NNIconKit.image(icon, size: 16, strokeWidth: 2.0), for: .normal)
+        } else {
+            outageOfflineNowPlayingBar.isHidden = true
+        }
+    }
+
+    private func playOutageOfflineTrack(at index: Int) {
+        guard index >= 0, index < outageOfflineTracks.count else { return }
+        outageCurrentOfflineIndex = index
+        let rec = outageOfflineTracks[index]
+        guard let vid = rec["id"] as? String, !vid.isEmpty else { return }
+        let title = (rec["title"] as? String) ?? "Untitled"
+        let artist = (rec["channel"] as? String) ?? "N&N Music"
+        let thumb = (rec["thumbnail"] as? String) ?? ""
+        NNNativeAudioEngine.shared.playTrack([
+            "videoId": vid,
+            "url": "",
+            "fallbackUrl": "",
+            "title": title,
+            "artist": artist,
+            "artwork": thumb,
+            "position": 0.0,
+            "duration": 0.0,
+            "rate": 1.0
+        ])
+        reloadOutageOfflineTracksUI()
+    }
+
+    @objc private func outageOfflineTrackTapped(_ sender: UIButton) {
+        let idx = sender.tag
+        guard idx >= 0, idx < outageOfflineTracks.count else { return }
+        let vid = (outageOfflineTracks[idx]["id"] as? String) ?? ""
+        if NNNativeAudioEngine.shared.isActive && NNNativeAudioEngine.shared.currentVideoId == vid {
+            outageTogglePlayPauseTapped()
+            return
+        }
+        playOutageOfflineTrack(at: idx)
+    }
+
+    @objc private func outagePlayAllOfflineTapped() {
+        guard !outageOfflineTracks.isEmpty else { return }
+        playOutageOfflineTrack(at: 0)
+    }
+
+    @objc private func outageTogglePlayPauseTapped() {
+        let eng = NNNativeAudioEngine.shared
+        if eng.isPlaying {
+            eng.pause()
+        } else {
+            eng.resume()
+        }
+        syncOutageNowPlayingBar()
+        reloadOutageOfflineTracksUI()
+    }
+
+    @objc private func outagePlayNextOfflineTapped() {
+        guard !outageOfflineTracks.isEmpty else { return }
+        let nextIdx = (outageCurrentOfflineIndex + 1) % outageOfflineTracks.count
+        playOutageOfflineTrack(at: nextIdx)
+    }
+
     private func enterServerOutageMode(reason: String) {
         if usingStandaloneYouTube { return }
-        if !reason.isEmpty {
-            outageDescLabel.text = "\(reason). Đang tự động thử kết nối lại liên tục — sau 30 giây sẽ mở nút chuyển về YouTube gốc không cần máy chủ."
+        reloadOutageOfflineTracksUI()
+        let hasOffline = !outageOfflineTracks.isEmpty
+        if !lastNetworkOnline {
+            outageTitleLabel.text = "Chế độ Ngoại tuyến"
+            outageDescLabel.text = hasOffline
+                ? "Không có kết nối Internet. Bạn có thể nghe toàn bộ nhạc đã tải bên dưới."
+                : "Không có kết nối Internet. Hãy kiểm tra Wi-Fi / 4G hoặc tắt Chế độ máy bay."
+        } else {
+            outageTitleLabel.text = "Đang kết nối lại N&N"
+            outageDescLabel.text = !reason.isEmpty
+                ? "\(reason). Đang tự động thử kết nối lại liên tục."
+                : "Đang tự động thử kết nối lại máy chủ N&N."
         }
         serverOutageOverlay.isHidden = false
         view.bringSubviewToFront(serverOutageOverlay)
@@ -3191,26 +3527,32 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         outageInProgress = true
         outageSecondsLeft = 30
         outageYouTubeBtn.isHidden = true
-        outageCountdownLabel.text = "Đang thử kết nối lại liên tục • còn 30s"
+        outageCountdownLabel.text = lastNetworkOnline
+            ? "Đang tự động thử kết nối lại • còn 30s"
+            : "Tự động vào lại khi có Internet"
         probeServerHealthNow()
 
         outageTimer?.invalidate()
         outageTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self, self.outageInProgress else { return }
+            self.syncOutageNowPlayingBar()
+            if !self.lastNetworkOnline {
+                self.outageCountdownLabel.text = "Tự động vào lại khi có Internet"
+                return
+            }
             if self.outageSecondsLeft > 0 {
                 self.outageSecondsLeft -= 1
             }
             if self.outageSecondsLeft > 0 {
-                self.outageCountdownLabel.text = "Đang thử kết nối lại liên tục • còn \(self.outageSecondsLeft)s"
+                self.outageCountdownLabel.text = "Đang tự động thử kết nối lại • còn \(self.outageSecondsLeft)s"
                 if self.outageSecondsLeft % 4 == 0 {
                     self.probeServerHealthNow()
                 }
             } else {
-                self.outageCountdownLabel.text = "Máy chủ vẫn chưa phản hồi — có thể dùng YouTube gốc"
+                self.outageCountdownLabel.text = "Máy chủ chưa phản hồi — có thể mở YouTube gốc"
                 if self.outageYouTubeBtn.isHidden {
                     self.outageYouTubeBtn.isHidden = false
                 }
-                // Keep retrying quietly every 5 seconds even after button appears
                 if Int(Date().timeIntervalSince1970) % 5 == 0 {
                     self.probeServerHealthNow()
                 }
