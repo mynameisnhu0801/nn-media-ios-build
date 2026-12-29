@@ -3319,9 +3319,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         rootStack.addArrangedSubview(card)
         rootStack.addArrangedSubview(outageOfflineCard)
 
-        // Compact floating pill while browsing standalone YouTube to jump back to N&N once online
+        // Compact floating pill while browsing standalone YouTube to jump back to N&N / Offline Music anytime
         youtubeReturnPill.isHidden = true
-        youtubeReturnPill.setTitle("  Thử về N&N", for: .normal)
+        youtubeReturnPill.setTitle("  N&N • Nhạc Offline", for: .normal)
         youtubeReturnPill.setImage(NNIconKit.image(.reload, size: 13, strokeWidth: 2.0), for: .normal)
         youtubeReturnPill.tintColor = .white
         youtubeReturnPill.setTitleColor(.white, for: .normal)
@@ -3523,12 +3523,16 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         view.bringSubviewToFront(serverOutageOverlay)
         outageSpinner.startAnimating()
 
-        if outageInProgress { return }
+        if outageInProgress {
+            outageYouTubeBtn.isHidden = !lastNetworkOnline
+            return
+        }
         outageInProgress = true
         outageSecondsLeft = 30
-        outageYouTubeBtn.isHidden = true
+        // Show "Mở YouTube gốc" immediately (0s wait) whenever device has Internet while server is off!
+        outageYouTubeBtn.isHidden = !lastNetworkOnline
         outageCountdownLabel.text = lastNetworkOnline
-            ? "Đang tự động thử kết nối lại • còn 30s"
+            ? "Máy chủ tạm nghỉ • Có thể mở YouTube gốc hoặc nghe Nhạc Offline"
             : "Tự động vào lại khi có Internet"
         probeServerHealthNow()
 
@@ -3536,26 +3540,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         outageTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
             guard let self = self, self.outageInProgress else { return }
             self.syncOutageNowPlayingBar()
+            self.outageYouTubeBtn.isHidden = !self.lastNetworkOnline
             if !self.lastNetworkOnline {
                 self.outageCountdownLabel.text = "Tự động vào lại khi có Internet"
                 return
             }
-            if self.outageSecondsLeft > 0 {
-                self.outageSecondsLeft -= 1
-            }
-            if self.outageSecondsLeft > 0 {
-                self.outageCountdownLabel.text = "Đang tự động thử kết nối lại • còn \(self.outageSecondsLeft)s"
-                if self.outageSecondsLeft % 4 == 0 {
-                    self.probeServerHealthNow()
-                }
-            } else {
-                self.outageCountdownLabel.text = "Máy chủ chưa phản hồi — có thể mở YouTube gốc"
-                if self.outageYouTubeBtn.isHidden {
-                    self.outageYouTubeBtn.isHidden = false
-                }
-                if Int(Date().timeIntervalSince1970) % 5 == 0 {
-                    self.probeServerHealthNow()
-                }
+            self.outageCountdownLabel.text = "Đang tự động chờ máy chủ N&N kết nối lại..."
+            if Int(Date().timeIntervalSince1970) % 5 == 0 {
+                self.probeServerHealthNow()
             }
         }
     }
