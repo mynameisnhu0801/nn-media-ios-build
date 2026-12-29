@@ -1488,13 +1488,18 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         for (idx, btn) in ecoButtons.enumerated() {
             let active = (idx == ws.rawValue)
             btn.backgroundColor = active
-                ? UIColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 0.95)
-                : UIColor(white: 1, alpha: 0.06)
+                ? UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
+                : UIColor(white: 1, alpha: 0.07)
+            btn.layer.borderWidth = active ? 0 : 0.6
+            btn.layer.borderColor = UIColor(white: 1, alpha: 0.10).cgColor
+            let fg = active
+                ? UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1)
+                : UIColor(red: 0.796, green: 0.835, blue: 0.882, alpha: 1)
             for sub in btn.subviews {
                 if let iv = sub as? UIImageView {
-                    iv.tintColor = active ? .white : UIColor(red: 0.78, green: 0.85, blue: 0.92, alpha: 1)
+                    iv.tintColor = fg
                 } else if let lbl = sub as? UILabel {
-                    lbl.textColor = active ? .white : UIColor(red: 0.72, green: 0.79, blue: 0.88, alpha: 1)
+                    lbl.textColor = fg
                 }
             }
         }
@@ -2948,11 +2953,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             edgeBackdrop.trailingAnchor.constraint(equalTo: view.trailingAnchor)
         ])
 
-        // Sleek Floating Vertical Frosted Glass Edge Capsule (68pt wide)
-        edgePanelView.backgroundColor = UIColor(red: 0.05, green: 0.068, blue: 0.115, alpha: 0.72)
-        edgePanelView.layer.cornerRadius = 24
+        // Sleek Floating Vertical Liquid Glass Edge Capsule (62pt wide — 100% parity with Android)
+        edgePanelView.backgroundColor = UIColor(red: 0.055, green: 0.063, blue: 0.086, alpha: 0.54)
+        edgePanelView.layer.cornerRadius = 22
         edgePanelView.layer.masksToBounds = true
-        edgePanelView.layer.borderWidth = 0.8
+        edgePanelView.layer.borderWidth = 0.9
         edgePanelView.layer.borderColor = UIColor(white: 1, alpha: 0.18).cgColor
         edgePanelView.isHidden = true
         edgePanelView.translatesAutoresizingMaskIntoConstraints = false
@@ -2970,7 +2975,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
         let panelStack = UIStackView()
         panelStack.axis = .vertical
-        panelStack.spacing = 8
+        panelStack.spacing = 6
         panelStack.translatesAutoresizingMaskIntoConstraints = false
         edgePanelView.addSubview(panelStack)
 
@@ -2982,19 +2987,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         for (idx, item) in ecoSpecs.enumerated() {
             let b = UIButton(type: .system)
             b.tag = idx
-            b.layer.cornerRadius = 16
+            b.layer.cornerRadius = 15
             b.translatesAutoresizingMaskIntoConstraints = false
-            b.heightAnchor.constraint(equalToConstant: 54).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 48).isActive = true
             b.addTarget(self, action: #selector(ecoPillTapped(_:)), for: .touchUpInside)
 
-            let iv = UIImageView(image: NNIconKit.image(item.1, size: 20, strokeWidth: 1.9))
+            let iv = UIImageView(image: NNIconKit.image(item.1, size: 19, strokeWidth: 1.85))
             iv.contentMode = .scaleAspectFit
             iv.isUserInteractionEnabled = false
             iv.translatesAutoresizingMaskIntoConstraints = false
 
             let lbl = UILabel()
             lbl.text = item.0
-            lbl.font = .boldSystemFont(ofSize: 10)
+            lbl.font = .boldSystemFont(ofSize: 9.5)
             lbl.textAlignment = .center
             lbl.isUserInteractionEnabled = false
             lbl.translatesAutoresizingMaskIntoConstraints = false
@@ -3002,12 +3007,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             b.addSubview(iv)
             b.addSubview(lbl)
             NSLayoutConstraint.activate([
-                iv.topAnchor.constraint(equalTo: b.topAnchor, constant: 9),
+                iv.topAnchor.constraint(equalTo: b.topAnchor, constant: 7),
                 iv.centerXAnchor.constraint(equalTo: b.centerXAnchor),
-                iv.widthAnchor.constraint(equalToConstant: 22),
-                iv.heightAnchor.constraint(equalToConstant: 20),
+                iv.widthAnchor.constraint(equalToConstant: 20),
+                iv.heightAnchor.constraint(equalToConstant: 19),
 
-                lbl.topAnchor.constraint(equalTo: iv.bottomAnchor, constant: 4),
+                lbl.topAnchor.constraint(equalTo: iv.bottomAnchor, constant: 3),
                 lbl.leadingAnchor.constraint(equalTo: b.leadingAnchor, constant: 2),
                 lbl.trailingAnchor.constraint(equalTo: b.trailingAnchor, constant: -2)
             ])
@@ -3020,14 +3025,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         NSLayoutConstraint.activate([
             trailingCon,
             edgePanelView.centerYAnchor.constraint(equalTo: view.centerYAnchor),
-            edgePanelView.widthAnchor.constraint(equalToConstant: 68),
-            panelStack.topAnchor.constraint(equalTo: edgePanelView.topAnchor, constant: 8),
-            panelStack.bottomAnchor.constraint(equalTo: edgePanelView.bottomAnchor, constant: -8),
-            panelStack.leadingAnchor.constraint(equalTo: edgePanelView.leadingAnchor, constant: 7),
-            panelStack.trailingAnchor.constraint(equalTo: edgePanelView.trailingAnchor, constant: -7)
+            edgePanelView.widthAnchor.constraint(equalToConstant: 62),
+            panelStack.topAnchor.constraint(equalTo: edgePanelView.topAnchor, constant: 6),
+            panelStack.bottomAnchor.constraint(equalTo: edgePanelView.bottomAnchor, constant: -6),
+            panelStack.leadingAnchor.constraint(equalTo: edgePanelView.leadingAnchor, constant: 6),
+            panelStack.trailingAnchor.constraint(equalTo: edgePanelView.trailingAnchor, constant: -6)
         ])
 
-        // Ultra-subtle translucent Right-Edge Handle Pill (tap OR swipe left to open!)
+        // Ultra-subtle translucent Liquid Platinum Right-Edge Handle Pill (tap OR swipe left to open!)
         edgeHandleBtn.isHidden = true
         edgeHandleBtn.backgroundColor = .clear
         edgeHandleBtn.translatesAutoresizingMaskIntoConstraints = false
@@ -3038,11 +3043,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         view.addSubview(edgeHandleBtn)
 
         let visibleBar = UIView()
-        visibleBar.backgroundColor = UIColor(white: 1, alpha: 0.42)
+        visibleBar.backgroundColor = UIColor(red: 0.886, green: 0.910, blue: 0.941, alpha: 0.62)
         visibleBar.layer.cornerRadius = 2
-        visibleBar.layer.shadowColor = UIColor(red: 0.063, green: 0.725, blue: 0.506, alpha: 1).cgColor
-        visibleBar.layer.shadowOpacity = 0.7
-        visibleBar.layer.shadowRadius = 4
+        visibleBar.layer.borderWidth = 0.5
+        visibleBar.layer.borderColor = UIColor(white: 1, alpha: 0.35).cgColor
+        visibleBar.layer.shadowColor = UIColor(white: 1, alpha: 0.45).cgColor
+        visibleBar.layer.shadowOpacity = 0.55
+        visibleBar.layer.shadowRadius = 3
         visibleBar.isUserInteractionEnabled = false
         visibleBar.translatesAutoresizingMaskIntoConstraints = false
         edgeHandleBtn.addSubview(visibleBar)
