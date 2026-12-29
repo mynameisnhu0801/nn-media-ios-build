@@ -159,6 +159,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private let outageNowArtistLabel = UILabel()
     private let outagePlayPauseBtn = UIButton(type: .system)
     private let outageNextBtn = UIButton(type: .system)
+    private let outageDacScroll = UIScrollView()
+    private let outageDacStack = UIStackView()
+    private var outageDacButtons: [(key: String, btn: UIButton)] = []
     private let outageOfflineScroll = UIScrollView()
     private let outageOfflineStack = UIStackView()
     private var outageOfflineTracks: [[String: Any]] = []
@@ -3298,12 +3301,56 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             nowRow.trailingAnchor.constraint(equalTo: outageOfflineNowPlayingBar.trailingAnchor, constant: -10)
         ])
 
+        // Built-in 48kHz Hardware DAC Preset Bar (all 12 presets, instant 0ms switch in Offline/Airplane Mode!)
+        outageDacScroll.showsHorizontalScrollIndicator = false
+        outageDacScroll.translatesAutoresizingMaskIntoConstraints = false
+        outageDacStack.axis = .horizontal
+        outageDacStack.spacing = 6
+        outageDacStack.alignment = .center
+        outageDacStack.translatesAutoresizingMaskIntoConstraints = false
+        outageDacScroll.addSubview(outageDacStack)
+        NSLayoutConstraint.activate([
+            outageDacScroll.heightAnchor.constraint(equalToConstant: 34),
+            outageDacStack.topAnchor.constraint(equalTo: outageDacScroll.contentLayoutGuide.topAnchor),
+            outageDacStack.bottomAnchor.constraint(equalTo: outageDacScroll.contentLayoutGuide.bottomAnchor),
+            outageDacStack.leadingAnchor.constraint(equalTo: outageDacScroll.contentLayoutGuide.leadingAnchor),
+            outageDacStack.trailingAnchor.constraint(equalTo: outageDacScroll.contentLayoutGuide.trailingAnchor),
+            outageDacStack.heightAnchor.constraint(equalTo: outageDacScroll.frameLayoutGuide.heightAnchor)
+        ])
+        let dacOrder: [(String, String)] = [
+            ("hifi", "DAC: Hi-Fi"),
+            ("apple_lossless", "Apple Lossless"),
+            ("apple_spatial", "Spatial 3D"),
+            ("studio", "Studio"),
+            ("vocal", "Vocal"),
+            ("bass", "Deep Bass"),
+            ("edm", "EDM / Club"),
+            ("acoustic", "Acoustic"),
+            ("lofi", "Lofi"),
+            ("concert", "Concert 3D"),
+            ("night", "Night"),
+            ("flat", "Nguyên bản")
+        ]
+        outageDacButtons.removeAll()
+        for (idx, item) in dacOrder.enumerated() {
+            let db = UIButton(type: .system)
+            db.tag = idx
+            db.setTitle(item.1, for: .normal)
+            db.titleLabel?.font = .systemFont(ofSize: 11.5, weight: .bold)
+            db.layer.cornerRadius = 15
+            db.layer.borderWidth = 0.8
+            db.contentEdgeInsets = UIEdgeInsets(top: 6, left: 11, bottom: 6, right: 11)
+            db.addTarget(self, action: #selector(outageDacPresetTapped(_:)), for: .touchUpInside)
+            outageDacStack.addArrangedSubview(db)
+            outageDacButtons.append((key: item.0, btn: db))
+        }
+
         outageOfflineStack.axis = .vertical
         outageOfflineStack.spacing = 6
         outageOfflineStack.alignment = .fill
         outageOfflineStack.translatesAutoresizingMaskIntoConstraints = false
 
-        let offCardStack = UIStackView(arrangedSubviews: [offHeadRow, outageOfflineNowPlayingBar, outageOfflineStack])
+        let offCardStack = UIStackView(arrangedSubviews: [offHeadRow, outageDacScroll, outageOfflineNowPlayingBar, outageOfflineStack])
         offCardStack.axis = .vertical
         offCardStack.spacing = 12
         offCardStack.alignment = .fill
@@ -3436,12 +3483,50 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         syncOutageNowPlayingBar()
     }
 
+    private func syncOutageDacButtons() {
+        NNNativeAudioEngine.shared.restorePersistedDacIfNeeded()
+        let snap = NNNativeDacProcessor.shared.snapshot()
+        let activeKey = snap.enabled ? snap.preset : "flat"
+        for item in outageDacButtons {
+            let active = (item.key == activeKey)
+            item.btn.backgroundColor = active
+                ? UIColor(red: 0.973, green: 0.980, blue: 0.988, alpha: 0.96)
+                : UIColor(white: 1, alpha: 0.06)
+            item.btn.setTitleColor(
+                active
+                    ? UIColor(red: 0.035, green: 0.035, blue: 0.043, alpha: 1.0)
+                    : UIColor(red: 0.796, green: 0.835, blue: 0.882, alpha: 1.0),
+                for: .normal
+            )
+            item.btn.layer.borderColor = active
+                ? UIColor.white.cgColor
+                : UIColor(white: 1, alpha: 0.12).cgColor
+        }
+    }
+
+    @objc private func outageDacPresetTapped(_ sender: UIButton) {
+        let idx = sender.tag
+        guard idx >= 0, idx < outageDacButtons.count else { return }
+        let key = outageDacButtons[idx].key
+        NNNativeAudioEngine.shared.setBuiltInDacPreset(key)
+        syncOutageDacButtons()
+        syncOutageNowPlayingBar()
+        let label = NNNativeDacProcessor.builtInPresets[key]?.label ?? key
+        showShieldToast("DAC 48kHz: \(label)")
+    }
+
     private func syncOutageNowPlayingBar() {
+        syncOutageDacButtons()
         let eng = NNNativeAudioEngine.shared
         if eng.isActive && !eng.currentVideoId.isEmpty {
             outageOfflineNowPlayingBar.isHidden = false
             outageNowTitleLabel.text = eng.currentTitle.isEmpty ? "N&N Music Offline" : eng.currentTitle
-            outageNowArtistLabel.text = eng.currentArtist.isEmpty ? "Đang phát trên máy" : "\(eng.currentArtist) • Offline DAC"
+            let snap = NNNativeDacProcessor.shared.snapshot()
+            let dacLabel = snap.enabled ? (NNNativeDacProcessor.builtInPresets[snap.preset]?.label ?? snap.preset) : "Nguyên bản"
+            let kbps = eng.detectedOfflineBitrateKbps
+            let srKhz = String(format: "%.1fkHz", Double(eng.detectedOfflineSampleRateHz) / 1000.0)
+            let specStr = kbps > 0 ? "\(kbps)kbps • \(srKhz) • DAC \(dacLabel)" : "48kHz • DAC \(dacLabel)"
+            outageNowArtistLabel.text = eng.currentArtist.isEmpty ? specStr : "\(eng.currentArtist) • \(specStr)"
             let icon: NNIconKind = eng.isPlaying ? .pause : .play
             outagePlayPauseBtn.setImage(NNIconKit.image(icon, size: 16, strokeWidth: 2.0), for: .normal)
         } else {

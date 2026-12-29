@@ -673,6 +673,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     private(set) var currentVideoId: String = ""
     private(set) var currentTitle: String = ""
     private(set) var currentArtist: String = ""
+    private(set) var detectedOfflineBitrateKbps: Int = 0
+    private(set) var detectedOfflineSampleRateHz: Int = 48000
+    private var dacRestoredFromDisk: Bool = false
     private(set) var currentArtworkUrl: String = ""
     private(set) var currentRate: Float = 1.0
     private(set) var currentDuration: Double = 0
@@ -1078,7 +1081,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             try? FileManager.default.removeItem(at: dest)
             try FileManager.default.moveItem(at: location, to: dest)
             let http = downloadTask.response as? HTTPURLResponse
-            let abr = Int(http?.value(forHTTPHeaderField: "X-Audio-Bitrate") ?? "") ?? (meta["abr"] as? Int ?? 128)
+            let headerAbr = Int(http?.value(forHTTPHeaderField: "X-Audio-Bitrate") ?? "") ?? (meta["abr"] as? Int ?? 128)
+            let spec = inspectLocalAudioSpec(fileURL: dest)
+            let abr = spec.kbps >= 64 ? spec.kbps : headerAbr
             let rec: [String: Any] = [
                 "id": vid,
                 "title": (meta["title"] as? String) ?? "Untitled",
@@ -1086,6 +1091,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                 "thumbnail": (meta["thumbnail"] as? String) ?? "https://i.ytimg.com/vi/\(vid)/hqdefault.jpg",
                 "duration": (meta["duration"] as? String) ?? "",
                 "abr": abr,
+                "sampleRate": spec.sampleRateHz,
                 "sizeBytes": sizeBytes,
                 "savedAt": Int64(Date().timeIntervalSince1970 * 1000)
             ]
@@ -1117,6 +1123,53 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         }
     }
 
+    func inspectLocalAudioSpec(fileURL: URL) -> (kbps: Int, sampleRateHz: Int) {
+        let asset = AVURLAsset(url: fileURL)
+        var kbps = 0
+        var srHz = 48000
+        if let track = asset.tracks(withMediaType: .audio).first {
+            let estRate = track.estimatedDataRate
+            if estRate.isFinite && estRate > 8000 {
+                kbps = Int((estRate / 1000.0).rounded())
+            }
+            if let fds = track.formatDescriptions as? [CMFormatDescription],
+               let first = fds.first,
+               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(first)?.pointee,
+               asbd.mSampleRate > 8000 {
+                srHz = Int(asbd.mSampleRate.rounded())
+            }
+        }
+        if kbps <= 0 {
+            let dur = CMTimeGetSeconds(asset.duration)
+            let sz = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
+            if dur.isFinite && dur > 1.0 && sz > 4096 {
+                kbps = Int(((Double(sz) * 8.0) / dur / 1000.0).rounded())
+            }
+        }
+        return (kbps, srHz)
+    }
+
+    func restorePersistedDacIfNeeded() {
+        guard !dacRestoredFromDisk else { return }
+        dacRestoredFromDisk = true
+        guard let saved = UserDefaults.standard.dictionary(forKey: "nn_native_dac_state_v1") else { return }
+        applyDacParamsOnly(saved)
+    }
+
+    func setBuiltInDacPreset(_ presetKey: String) {
+        let key = presetKey.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let spec = NNNativeDacProcessor.builtInPresets[key] ?? NNNativeDacProcessor.builtInPresets["flat"]!
+        let enabled = (key != "flat")
+        setDac([
+            "preset": key,
+            "enabled": enabled,
+            "bands": [Double(spec.bands.0), Double(spec.bands.1), Double(spec.bands.2), Double(spec.bands.3), Double(spec.bands.4)],
+            "boost": Double(spec.boost * 100.0),
+            "drc": spec.drc,
+            "stereoWidth": Double(spec.stereoWidth)
+        ])
+    }
+
     private func applyDacParamsOnly(_ dict: [String: Any]) {
         let preset = (dict["preset"] as? String) ?? "flat"
         let enabled = (dict["enabled"] as? Bool) ?? (preset != "flat")
@@ -1126,6 +1179,16 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         let boost = (dict["boost"] as? Double) ?? Double((dict["boost"] as? Int) ?? 100)
         let drc = (dict["drc"] as? Bool) ?? false
         let stereoWidth = dict["stereoWidth"] as? Double
+        dacRestoredFromDisk = true
+        var persistDict: [String: Any] = [
+            "preset": preset,
+            "enabled": enabled,
+            "bands": rawBands,
+            "boost": boost,
+            "drc": drc
+        ]
+        if let sw = stereoWidth { persistDict["stereoWidth"] = sw }
+        UserDefaults.standard.set(persistDict, forKey: "nn_native_dac_state_v1")
         NNNativeDacProcessor.shared.update(
             preset: preset,
             enabled: enabled,
@@ -2147,6 +2210,29 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             let assetDurRaw = CMTimeGetSeconds(asset.duration)
             let assetDur = (assetDurRaw.isFinite && assetDurRaw > 0) ? assetDurRaw : 0.0
             let clampedSec = max(0.0, assetDur > 0 ? min(initialSeekPos, max(0.0, assetDur - 0.25)) : initialSeekPos)
+            // Auto-detect real physical bitrate & sample rate of local offline/cached .m4a file for DAC!
+            var realKbps = Int((audioTrack.estimatedDataRate / 1000.0).rounded())
+            if realKbps < 32 && assetDur > 1.0 {
+                let fsz = (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? Int64) ?? 0
+                if fsz > 4096 {
+                    realKbps = Int(((Double(fsz) * 8.0) / assetDur / 1000.0).rounded())
+                }
+            }
+            var realSr = 48000
+            if let fds = audioTrack.formatDescriptions as? [CMFormatDescription],
+               let first = fds.first,
+               let asbd = CMAudioFormatDescriptionGetStreamBasicDescription(first)?.pointee,
+               asbd.mSampleRate > 8000 {
+                realSr = Int(asbd.mSampleRate.rounded())
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, self.currentVideoId == targetVid else { return }
+                self.detectedOfflineBitrateKbps = realKbps
+                self.detectedOfflineSampleRateHz = realSr
+                if isOffline && realKbps > 0 {
+                    self.currentQuality = realKbps >= 280 ? "320" : (realKbps >= 220 ? "256" : (realKbps >= 165 ? "192" : "128"))
+                }
+            }
 
             let outputSettings: [String: Any] = [
                 AVFormatIDKey: kAudioFormatLinearPCM,
@@ -2517,6 +2603,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         // Update DAC params ONLY (never re-trigger stale previous track's engine/download!)
         if let dacDict = dict["dac"] as? [String: Any] {
             applyDacParamsOnly(dacDict)
+        } else {
+            restorePersistedDacIfNeeded()
         }
         loadArtworkIfNeeded(artwork)
 
