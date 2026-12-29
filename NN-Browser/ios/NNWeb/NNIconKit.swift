@@ -35,6 +35,7 @@ enum NNIconKind {
     case volumeMute
     case speedBolt
     case seekForward
+    case seekBackward
     case videoDoc
     case imageDoc
     case fileDoc
@@ -311,6 +312,11 @@ enum NNIconKit {
                 stroke(cg) { p in
                     p.move(to: pt(5.5, 7)); p.addLine(to: pt(11.5, 12)); p.addLine(to: pt(5.5, 17))
                     p.move(to: pt(12.5, 7)); p.addLine(to: pt(18.5, 12)); p.addLine(to: pt(12.5, 17))
+                }
+            case .seekBackward:
+                stroke(cg) { p in
+                    p.move(to: pt(18.5, 7)); p.addLine(to: pt(12.5, 12)); p.addLine(to: pt(18.5, 17))
+                    p.move(to: pt(11.5, 7)); p.addLine(to: pt(5.5, 12)); p.addLine(to: pt(11.5, 17))
                 }
             case .videoDoc:
                 let boxR = UIBezierPath(roundedRect: CGRect(x: 3.5, y: 5, width: 17, height: 14), cornerRadius: 3)

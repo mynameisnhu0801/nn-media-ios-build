@@ -1,4 +1,5 @@
 import UIKit
+import Darwin
 import WebKit
 import Network
 import AuthenticationServices
@@ -210,6 +211,82 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             return webFullscreenPortrait ? .portrait : .landscape
         }
         return AppDelegate.orientationMask
+    }
+
+    override func viewSafeAreaInsetsDidChange() {
+        super.viewSafeAreaInsetsDidChange()
+        injectIOSCutoutInfoIntoMediaWebView()
+    }
+
+    override func viewWillTransition(to size: CGSize, with coordinator: UIViewControllerTransitionCoordinator) {
+        super.viewWillTransition(to: size, with: coordinator)
+        coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+            self?.injectIOSCutoutInfoIntoMediaWebView()
+        }
+    }
+
+    private func hardwareModelIdentifier() -> String {
+        var sysinfo = utsname()
+        uname(&sysinfo)
+        let mirror = Mirror(reflecting: sysinfo.machine)
+        return mirror.children.reduce(into: "") { acc, elem in
+            if let v = elem.value as? Int8, v != 0 {
+                acc.append(Character(UnicodeScalar(UInt8(v))))
+            }
+        }
+    }
+
+    /// Detects exact iPhone hardware display cutout (Large Dynamic Island, Compact Dynamic Island,
+    /// Wide/Narrow Notch, or Full-Screen None) and injects `window.__NN_CUTOUT_INFO` into `mediaWebView`.
+    private func injectIOSCutoutInfoIntoMediaWebView() {
+        guard let wv = mediaWebView else { return }
+        let safeTop = Int(round(view.safeAreaInsets.top))
+        let vw = Int(round(view.bounds.width))
+        let vh = Int(round(view.bounds.height))
+        let isPortraitPhone = UIDevice.current.userInterfaceIdiom == .phone && vh >= vw && !isWebFullscreen
+
+        var cutoutType = "none"
+        var widthPt = 0
+        var heightPt = 0
+        var yPt = 0
+
+        if isPortraitPhone && safeTop >= 36 {
+            let model = hardwareModelIdentifier()
+            // Future compact-pill iPhone models (e.g. iPhone18,x / iPhone19,x)
+            let isFutureCompactIsland = model.hasPrefix("iPhone18,") || model.hasPrefix("iPhone19,")
+            // Exclude iPhone17,5 (iPhone 16e — physically has a narrow Notch with safeTop=47, NOT a Dynamic Island!)
+            let isStandardIslandModel =
+                model == "iPhone15,2" || model == "iPhone15,3" ||
+                model == "iPhone15,4" || model == "iPhone15,5" ||
+                model.hasPrefix("iPhone16,") ||
+                (model.hasPrefix("iPhone17,") && model != "iPhone17,5")
+
+            if isFutureCompactIsland && safeTop >= 50 {
+                cutoutType = "island-compact"
+                widthPt = 104
+                heightPt = 32
+                yPt = 11
+            } else if (isStandardIslandModel && safeTop >= 52) || safeTop >= 54 {
+                cutoutType = "island"
+                widthPt = 126
+                heightPt = 37
+                yPt = 11
+            } else if safeTop >= 40 {
+                // Wide notch (iPhone X/XS/XR/11/12) vs narrower notch (iPhone 13/14/16e)
+                let isNarrowNotch = model.hasPrefix("iPhone14,") || model == "iPhone17,5"
+                cutoutType = "notch"
+                widthPt = isNarrowNotch ? 162 : 206
+                heightPt = isNarrowNotch ? 32 : 30
+                yPt = 0
+            }
+        }
+
+        let xPt = cutoutType == "none" ? 0 : max(0, (vw - widthPt) / 2)
+        let payload = "{\"type\":\"\(cutoutType)\",\"source\":\"ios-native\",\"x\":\(xPt),\"y\":\(yPt),\"width\":\(widthPt),\"height\":\(heightPt),\"align\":\"center\",\"safeTop\":\(safeTop)}"
+        let js = "window.__NN_CUTOUT_INFO=\(payload);window.__nnSetNativeCutout&&window.__nnSetNativeCutout(window.__NN_CUTOUT_INFO);"
+        DispatchQueue.main.async {
+            wv.evaluateJavaScript(js, completionHandler: nil)
+        }
     }
 
     override func viewDidLoad() {
@@ -840,11 +917,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func prewarmBundledStaticCache() {
-        let bundledVersion = "20261227g"
+        let bundledVersion = "20261229zl"
         let items: [(String, String, String)] = [
             ("app.min", "js", "https://sys.id.vn/app.min.js?v=\(bundledVersion)"),
             ("styles.min", "css", "https://sys.id.vn/styles.min.css?v=\(bundledVersion)"),
-            ("nn-brand-splash", "js", "https://sys.id.vn/nn-brand-splash.js?v=20261227f"),
+            ("nn-brand-splash", "js", "https://sys.id.vn/nn-brand-splash.js?v=20261228b"),
             ("nn_brand_sonic", "m4a", "https://sys.id.vn/nn_brand_sonic.m4a?v=20261227a"),
             ("hls.min", "js", "https://sys.id.vn/vendor/hls.min.js"),
             ("qrcode.min", "js", "https://sys.id.vn/vendor/qrcode.min.js"),
@@ -1487,7 +1564,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 if ok {
                     self.applyWorkspaceSwitch(.cloud)
                 } else {
-                    self.showShieldToast("🔒 Cần xác thực để mở N&N Cloud")
+                    self.showShieldToast("Cần xác thực để mở N&N Cloud")
                     if self.activeWorkspace == .cloud {
                         self.applyWorkspaceSwitch(previousWs == .cloud ? .media : previousWs)
                     }
@@ -2270,6 +2347,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         if webView === mediaWebView {
             syncCookiesCache { }
+            injectIOSCutoutInfoIntoMediaWebView()
             if usingStandaloneYouTube {
                 injectStandaloneYouTubeRuntime(into: webView)
                 return
@@ -3960,12 +4038,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private static func hudVectorIcon(for raw: String) -> UIImage {
-        if raw.contains("☀") { return NNIconKit.image(.sunLight, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔇") { return NNIconKit.image(.volumeMute, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔊") || raw.contains("🔉") { return NNIconKit.image(.volumeUp, size: 22, strokeWidth: 1.95) }
-        if raw.contains("⚡") { return NNIconKit.image(.speedBolt, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔓") { return NNIconKit.image(.unlock, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔒") { return NNIconKit.image(.lock, size: 22, strokeWidth: 1.95) }
+        if raw.contains("☀") || raw == "sun" { return NNIconKit.image(.sunLight, size: 22, strokeWidth: 1.95) }
+        if raw.contains("🔇") || raw == "mute" { return NNIconKit.image(.volumeMute, size: 22, strokeWidth: 1.95) }
+        if raw.contains("🔊") || raw.contains("🔉") || raw == "vol" { return NNIconKit.image(.volumeUp, size: 22, strokeWidth: 1.95) }
+        if raw.contains("⚡") || raw == "speed" { return NNIconKit.image(.speedBolt, size: 22, strokeWidth: 1.95) }
+        if raw.contains("🔓") || raw == "unlock" { return NNIconKit.image(.unlock, size: 22, strokeWidth: 1.95) }
+        if raw.contains("🔒") || raw == "lock" { return NNIconKit.image(.lock, size: 22, strokeWidth: 1.95) }
+        if raw.contains("⏪") || raw == "rw" { return NNIconKit.image(.seekBackward, size: 22, strokeWidth: 1.95) }
+        if raw.contains("▶") || raw == "play" { return NNIconKit.image(.play, size: 22, strokeWidth: 1.95) }
+        if raw.contains("⏸") || raw == "pause" { return NNIconKit.image(.pause, size: 22, strokeWidth: 1.95) }
         return NNIconKit.image(.seekForward, size: 22, strokeWidth: 1.95)
     }
 
@@ -4284,7 +4365,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             case .toggleLightTheme:
                 self.store.lightThemeEnabled.toggle()
                 self.applyWebTheme()
-                self.showShieldToast(self.store.lightThemeEnabled ? "☀ Đã chuyển sang Giao diện Sáng" : "🌙 Đã chuyển sang Giao diện Tối")
+                self.showShieldToast(self.store.lightThemeEnabled ? "Đã chuyển sang Giao diện Sáng" : "Đã chuyển sang Giao diện Tối")
             case .toggleIncognito:
                 self.incognitoMode.toggle()
                 self.showShieldToast(self.incognitoMode ? "Đã bật chế độ Ẩn danh" : "Đã tắt chế độ Ẩn danh")
@@ -4344,7 +4425,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                                 self.store.markDownloadSavedToPhotos(id: item.id)
                                 self.showShieldToast("✓ Đã lưu vào ứng dụng Ảnh (Photos)")
                             } else {
-                                self.showShieldToast("⚠ Chưa có quyền lưu Ảnh — hãy bật trong Cài đặt iPhone")
+                                self.showShieldToast("Chưa có quyền lưu Ảnh — hãy bật trong Cài đặt iPhone")
                             }
                             done(ok)
                         }
@@ -4406,7 +4487,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         """
         tabs[activeTabIdx].webView.evaluateJavaScript(js) { [weak self] res, _ in
             let on = (res as? String) == "on"
-            self?.showShieldToast(on ? "📖 Đã bật Chế độ Đọc báo (Reader)" : "Đã tắt Chế độ Đọc báo")
+            self?.showShieldToast(on ? "Đã bật Chế độ Đọc báo (Reader)" : "Đã tắt Chế độ Đọc báo")
         }
     }
 
@@ -4428,7 +4509,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             let js = "window.find('\(escaped)', false, false, true)"
             self.tabs[self.activeTabIdx].webView.evaluateJavaScript(js) { [weak self] res, _ in
                 let found = (res as? Bool) ?? false
-                self?.showShieldToast(found ? "🔍 Đã tìm thấy \"\(raw)\"" : "Không tìm thấy \"\(raw)\"")
+                self?.showShieldToast(found ? "Đã tìm thấy \"\(raw)\"" : "Không tìm thấy \"\(raw)\"")
             }
         })
         present(ac, animated: true)
@@ -4442,7 +4523,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             ? "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15"
             : nil
         wv.reload()
-        showShieldToast(desktopSiteEnabled ? "🖥 Đang tải phiên bản Máy tính (Desktop)" : "📱 Đã quay lại giao diện Di động")
+        showShieldToast(desktopSiteEnabled ? "Đang tải phiên bản Máy tính (Desktop)" : "Đã quay lại giao diện Di động")
     }
 
     // MARK: - Native iOS Microphone & Speech Recognition Bridge (vi-VN)
@@ -4903,7 +4984,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             } else {
                 mgr.isLockEnabled = true
                 mgr.lockNow()
-                self.showShieldToast("🔒 Đã bật khoá bảo mật Cloud")
+                self.showShieldToast("Đã bật khoá bảo mật Cloud")
             }
         })
         ac.addAction(UIAlertAction(title: mgr.hasCustomPin ? "Đổi mã PIN 6 số" : "Tạo mã PIN 6 số riêng", style: .default) { [weak self] _ in
@@ -4935,7 +5016,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             if self?.activeWorkspace == .cloud {
                 self?.switchWorkspace(.media)
             }
-            self?.showShieldToast("🔒 Đã khoá N&N Cloud Vault")
+            self?.showShieldToast("Đã khoá N&N Cloud Vault")
         })
         ac.addAction(UIAlertAction(title: "Đóng", style: .cancel))
         if let pop = ac.popoverPresentationController {
