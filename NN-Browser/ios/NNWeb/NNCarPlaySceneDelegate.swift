@@ -361,7 +361,7 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
     private func makeAuthedRequest(_ urlStr: String) -> URLRequest? {
         guard let url = URL(string: urlStr) else { return nil }
         var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 14)
-        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 NNCarPlay/6.2.7", forHTTPHeaderField: "User-Agent")
+        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 NNCarPlay/6.4.0", forHTTPHeaderField: "User-Agent")
         let ck = NNNativeAudioEngine.shared.persistedCookiesHeader
         let pt = NNNativeAudioEngine.shared.persistedPassToken
         if !ck.isEmpty { req.setValue(ck, forHTTPHeaderField: "Cookie") }
