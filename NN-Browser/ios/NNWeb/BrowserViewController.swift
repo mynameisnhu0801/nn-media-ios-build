@@ -56,6 +56,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var activeWorkspace: Workspace = .media
     private var mediaLoaded = false
     private var cloudLoaded = false
+    private var usingEdgeMirrorShell = false
+    private let edgeMirrorBase = "https://cobiint.github.io/nn-media-edge"
+    private let edgeOfflineCertKey = "nn_edge_offline_cert_v2"
     private var lastCloudAutoSsoAt: TimeInterval = 0
 
     private let superStack = UIStackView()
@@ -1668,6 +1671,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 let serverUnreachable = (data == nil) || (httpCode >= 500 && httpCode <= 599)
                 var ok = false
                 var email = ""
+                var offlineCert = ""
                 if !serverUnreachable,
                    let d = data,
                    let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
@@ -1679,11 +1683,15 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                     email = (j["email"] as? String)
                         ?? ((j["user"] as? [String: Any])?["email"] as? String)
                         ?? ""
+                    offlineCert = (j["offlineCert"] as? String) ?? ""
                 }
                 DispatchQueue.main.async {
                     if ok {
                         self.exitServerOutageMode()
                         if !email.isEmpty { self.store.activeEmail = email }
+                        if !offlineCert.isEmpty {
+                            UserDefaults.standard.set(offlineCert, forKey: self.edgeOfflineCertKey)
+                        }
                         self.unlockBrowser()
                     } else if retryOnPostAuth,
                               let curUrl = self.authWebView?.url?.absoluteString,
@@ -1693,14 +1701,115 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                             self?.verifyAccessSession(explicitPassToken: explicitPassToken, retryOnPostAuth: false)
                         }
                     } else if serverUnreachable {
-                        self.enterServerOutageMode(reason: httpCode >= 500 ? "Máy chủ tạm gián đoạn (\(httpCode))" : "Không thể kết nối tới máy chủ N&N")
+                        if self.lastNetworkOnline && self.hasStoredAuthorizedSession() {
+                            self.launchZeroServerEdgeMirror()
+                        } else {
+                            self.enterServerOutageMode(reason: httpCode >= 500 ? "Máy chủ tạm gián đoạn (\(httpCode))" : "Không thể kết nối tới máy chủ N&N")
+                        }
                     } else {
+                        UserDefaults.standard.removeObject(forKey: self.edgeOfflineCertKey)
                         self.exitServerOutageMode()
                         self.showAuthOverlay()
                     }
                 }
             }.resume()
         }
+    }
+
+    private func hasStoredAuthorizedSession() -> Bool {
+        if !store.activeEmail.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        if let cert = UserDefaults.standard.string(forKey: edgeOfflineCertKey), !cert.isEmpty { return true }
+        if cachedSysCookies.contains("nn_access_pass=") { return true }
+        return false
+    }
+
+    private func jsQuoted(_ s: String) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: [s]),
+              let arr = String(data: data, encoding: .utf8),
+              arr.count >= 2 else { return "\"\"" }
+        return String(arr.dropFirst().dropLast())
+    }
+
+    /// Zero-Server Edge Mirror Boot: When home server (sys.id.vn) is offline/502 while device has Internet,
+    /// loads the complete N&N shell directly from GitHub Fastly CDN (or bundled LocalStatic) inside the
+    /// https://sys.id.vn origin so localStorage, ECDSA P-256 certs, and Direct-to-Edge work with 0% interruption!
+    private func launchZeroServerEdgeMirror() {
+        exitServerOutageMode()
+        usingEdgeMirrorShell = true
+        authWebView?.removeFromSuperview()
+        authWebView = nil
+        authOverlay.subviews.forEach { $0.removeFromSuperview() }
+        authOverlay.isHidden = true
+        superStack.isHidden = false
+        edgeHandleBtn.isHidden = false
+        mediaWebView.isHidden = false
+        shellStack.isHidden = true
+        cloudWebView.isHidden = true
+        activeWorkspace = .media
+        mediaLoaded = true
+
+        let savedEmail = store.activeEmail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let savedCert = UserDefaults.standard.string(forKey: edgeOfflineCertKey) ?? ""
+        let mirrorBase = edgeMirrorBase
+        let bootScript = """
+        <script>
+        window.__NN_EDGE_MIRROR_BOOT=true;
+        window.__NN_EDGE_CDN_BASE=\(jsQuoted(mirrorBase));
+        window.__NN_NATIVE_TRUSTED_EMAIL=\(jsQuoted(savedEmail));
+        window.__nnEagerBoot=true;
+        try{
+          var _c=\(jsQuoted(savedCert));
+          if(_c && !localStorage.getItem("nn_offline_cert_v2")) localStorage.setItem("nn_offline_cert_v2", _c);
+        }catch(e){}
+        </script>
+        """
+
+        let applyHtml: (String) -> Void = { [weak self] rawHtml in
+            guard let self = self else { return }
+            var patched = rawHtml
+            patched = patched.replacingOccurrences(of: "src=\"/nn-brand-splash.js", with: "src=\"\(mirrorBase)/nn-brand-splash.js")
+            patched = patched.replacingOccurrences(of: "href=\"/icons/", with: "href=\"\(mirrorBase)/icons/")
+            patched = patched.replacingOccurrences(of: "href=\"/manifest.json\"", with: "href=\"\(mirrorBase)/manifest.json\"")
+            if let range = patched.range(of: "</head>", options: .caseInsensitive) {
+                patched.insert(contentsOf: bootScript, at: range.lowerBound)
+            } else {
+                patched = bootScript + patched
+            }
+            DispatchQueue.main.async {
+                self.mediaWebView.loadHTMLString(patched, baseURL: URL(string: "\(self.sysBase)/"))
+            }
+        }
+
+        let loadBundledFallback = { [weak self] in
+            guard let self = self else { return }
+            if let fileUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "LocalStatic")
+                ?? Bundle.main.url(forResource: "index", withExtension: "html"),
+               let localHtml = try? String(contentsOf: fileUrl, encoding: .utf8), !localHtml.isEmpty {
+                applyHtml(localHtml)
+            } else {
+                DispatchQueue.main.async {
+                    self.usingEdgeMirrorShell = false
+                    self.enterServerOutageMode(reason: "Máy chủ tạm gián đoạn")
+                }
+            }
+        }
+
+        guard let mirrorUrl = URL(string: "\(mirrorBase)/index.html") else {
+            loadBundledFallback()
+            return
+        }
+        var req = URLRequest(url: mirrorUrl, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4.0)
+        URLSession.shared.dataTask(with: req) { data, resp, err in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if err == nil, (200...299).contains(code),
+               let d = data,
+               let html = String(data: d, encoding: .utf8),
+               html.contains("nnLoadFullApp") || html.contains("accessGate") {
+                applyHtml(html)
+            } else {
+                loadBundledFallback()
+            }
+        }.resume()
     }
 
     private func unlockBrowser() {
@@ -2404,7 +2513,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if (webView === authWebView || webView === mediaWebView) && !usingStandaloneYouTube {
             let failingHost = (nsErr.userInfo[NSURLErrorFailingURLStringErrorKey] as? String) ?? webView.url?.absoluteString ?? ""
             if failingHost.isEmpty || failingHost.contains("sys.id.vn") {
-                enterServerOutageMode(reason: "Mất kết nối tới máy chủ N&N")
+                if lastNetworkOnline && hasStoredAuthorizedSession() && !usingEdgeMirrorShell {
+                    launchZeroServerEdgeMirror()
+                } else {
+                    enterServerOutageMode(reason: "Mất kết nối tới máy chủ N&N")
+                }
                 return
             }
         }
@@ -2708,8 +2821,17 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 }
                 if (dict["authUnlocked"] as? Bool) == true {
                     let passTok = dict["passToken"] as? String
-                    DispatchQueue.main.async {
-                        self.verifyAccessSession(explicitPassToken: passTok)
+                    if let em = dict["email"] as? String, !em.isEmpty {
+                        self.store.activeEmail = em
+                    }
+                    if let cert = dict["offlineCert"] as? String, !cert.isEmpty {
+                        UserDefaults.standard.set(cert, forKey: self.edgeOfflineCertKey)
+                    }
+                    let isEdgeStandalone = (dict["edgeStandalone"] as? Bool) == true
+                    if !isEdgeStandalone {
+                        DispatchQueue.main.async {
+                            self.verifyAccessSession(explicitPassToken: passTok)
+                        }
                     }
                     return
                 }
@@ -4445,6 +4567,23 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         decidePolicyFor navigationResponse: WKNavigationResponse,
         decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void
     ) {
+        if navigationResponse.isForMainFrame,
+           (webView === mediaWebView || webView === authWebView),
+           !usingStandaloneYouTube,
+           let httpResp = navigationResponse.response as? HTTPURLResponse,
+           httpResp.statusCode >= 500,
+           let host = httpResp.url?.host?.lowercased(),
+           host == "sys.id.vn" {
+            decisionHandler(.cancel)
+            DispatchQueue.main.async {
+                if self.lastNetworkOnline && self.hasStoredAuthorizedSession() {
+                    self.launchZeroServerEdgeMirror()
+                } else {
+                    self.enterServerOutageMode(reason: "Máy chủ tạm gián đoạn (\(httpResp.statusCode))")
+                }
+            }
+            return
+        }
         if !navigationResponse.canShowMIMEType,
            webView !== authWebView && webView !== mediaWebView && webView !== cloudWebView,
            let url = navigationResponse.response.url {

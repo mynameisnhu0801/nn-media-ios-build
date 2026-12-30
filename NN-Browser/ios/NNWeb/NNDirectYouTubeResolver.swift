@@ -167,8 +167,8 @@ final class NNDirectYouTubeResolver {
         lock.unlock()
 
         fetchRemoteConfigFrom(urls: [
-            "https://sys.id.vn/api/client-config?v=680",
-            "https://cobiint.github.io/nn-media-edge/client-config.json"
+            "https://cobiint.github.io/nn-media-edge/client-config.json",
+            "https://sys.id.vn/api/client-config?v=681"
         ], index: 0)
     }
 
