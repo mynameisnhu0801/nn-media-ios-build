@@ -57,7 +57,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var mediaLoaded = false
     private var cloudLoaded = false
     private var usingEdgeMirrorShell = false
-    private let edgeMirrorBase = "https://cobiint.github.io/nn-media-edge"
+    private let edgeMirrorBase = "https://sys.id.vn"
     private let edgeOfflineCertKey = "nn_edge_offline_cert_v2"
     private var lastCloudAutoSsoAt: TimeInterval = 0
 
@@ -1093,7 +1093,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func prewarmBundledStaticCache() {
-        let bundledVersion = "20261230f"
+        let bundledVersion = "20261230l"
         let items: [(String, String, String)] = [
             ("app.min", "js", "https://sys.id.vn/app.min.js?v=\(bundledVersion)"),
             ("styles.min", "css", "https://sys.id.vn/styles.min.css?v=\(bundledVersion)"),
@@ -1687,6 +1687,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 }
                 DispatchQueue.main.async {
                     if ok {
+                        self.usingEdgeMirrorShell = false
                         self.exitServerOutageMode()
                         if !email.isEmpty { self.store.activeEmail = email }
                         if !offlineCert.isEmpty {
@@ -1751,25 +1752,22 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         let savedEmail = store.activeEmail.trimmingCharacters(in: .whitespacesAndNewlines)
         let savedCert = UserDefaults.standard.string(forKey: edgeOfflineCertKey) ?? ""
         let mirrorBase = edgeMirrorBase
-        let bootScript = """
-        <script>
-        window.__NN_EDGE_MIRROR_BOOT=true;
-        window.__NN_EDGE_CDN_BASE=\(jsQuoted(mirrorBase));
-        window.__NN_NATIVE_TRUSTED_EMAIL=\(jsQuoted(savedEmail));
-        window.__nnEagerBoot=true;
-        try{
-          var _c=\(jsQuoted(savedCert));
-          if(_c && !localStorage.getItem("nn_offline_cert_v2")) localStorage.setItem("nn_offline_cert_v2", _c);
-        }catch(e){}
-        </script>
-        """
-
-        let applyHtml: (String) -> Void = { [weak self] rawHtml in
+        let applyHtml: (String, Bool) -> Void = { [weak self] rawHtml, fromBundle in
             guard let self = self else { return }
+            let cdnBase = ""
+            let bootScript = """
+            <script>
+            window.__NN_EDGE_MIRROR_BOOT=true;
+            window.__NN_EDGE_CDN_BASE=\(jsQuoted(cdnBase));
+            window.__NN_NATIVE_TRUSTED_EMAIL=\(jsQuoted(savedEmail));
+            window.__nnEagerBoot=true;
+            try{
+              var _c=\(jsQuoted(savedCert));
+              if(_c && !localStorage.getItem("nn_offline_cert_v2")) localStorage.setItem("nn_offline_cert_v2", _c);
+            }catch(e){}
+            </script>
+            """
             var patched = rawHtml
-            patched = patched.replacingOccurrences(of: "src=\"/nn-brand-splash.js", with: "src=\"\(mirrorBase)/nn-brand-splash.js")
-            patched = patched.replacingOccurrences(of: "href=\"/icons/", with: "href=\"\(mirrorBase)/icons/")
-            patched = patched.replacingOccurrences(of: "href=\"/manifest.json\"", with: "href=\"\(mirrorBase)/manifest.json\"")
             if let range = patched.range(of: "</head>", options: .caseInsensitive) {
                 patched.insert(contentsOf: bootScript, at: range.lowerBound)
             } else {
@@ -1785,7 +1783,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             if let fileUrl = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "LocalStatic")
                 ?? Bundle.main.url(forResource: "index", withExtension: "html"),
                let localHtml = try? String(contentsOf: fileUrl, encoding: .utf8), !localHtml.isEmpty {
-                applyHtml(localHtml)
+                applyHtml(localHtml, true)
             } else {
                 DispatchQueue.main.async {
                     self.usingEdgeMirrorShell = false
@@ -1798,14 +1796,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             loadBundledFallback()
             return
         }
-        var req = URLRequest(url: mirrorUrl, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4.0)
+        let req = URLRequest(url: mirrorUrl, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4.0)
         URLSession.shared.dataTask(with: req) { data, resp, err in
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
             if err == nil, (200...299).contains(code),
                let d = data,
                let html = String(data: d, encoding: .utf8),
                html.contains("nnLoadFullApp") || html.contains("accessGate") {
-                applyHtml(html)
+                applyHtml(html, false)
             } else {
                 loadBundledFallback()
             }
@@ -1813,6 +1811,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func unlockBrowser() {
+        self.usingEdgeMirrorShell = false
         guard superStack.isHidden || !authOverlay.isHidden else { return }
         let cameFromAuthOverlay = (authWebView != nil) || !authOverlay.isHidden
         authWebView?.removeFromSuperview()
@@ -2968,7 +2967,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if type == "cc_brightness_delta", let delta = dict["delta"] as? Double {
             let nextBri = max(0.02, min(1.0, ccStartBri + CGFloat(delta)))
             UIScreen.main.brightness = nextBri
-            showCcHud(icon: "☀", text: "Ánh sáng \(Int(round(nextBri * 100)))%", progress: Float(nextBri), autoHide: false)
+            showCcHud(icon: "sun", text: "Ánh sáng \(Int(round(nextBri * 100)))%", progress: Float(nextBri), autoHide: false)
             return
         }
         if type == "cc_volume_delta", let delta = dict["delta"] as? Double {
@@ -2978,19 +2977,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 slider.setValue(nextVol, animated: false)
                 slider.sendActions(for: .valueChanged)
             }
-            let icon = nextVol <= 0.01 ? "🔇" : (nextVol < 0.45 ? "🔉" : "🔊")
+            let icon = nextVol <= 0.01 ? "mute" : "vol"
             showCcHud(icon: icon, text: "Âm lượng \(Int(round(nextVol * 100)))%", progress: nextVol, autoHide: false)
             return
         }
         if type == "cc_hud_show" {
-            let icon = (dict["icon"] as? String) ?? "⏩"
+            let icon = (dict["icon"] as? String) ?? "ff"
             let text = (dict["text"] as? String) ?? ""
             let prog = (dict["progress"] as? Double).map { Float($0) }
             showCcHud(icon: icon, text: text, progress: prog, autoHide: false)
             return
         }
         if type == "cc_hud_flash" {
-            let icon = (dict["icon"] as? String) ?? "⏩"
+            let icon = (dict["icon"] as? String) ?? "ff"
             let text = (dict["text"] as? String) ?? ""
             showCcHud(icon: icon, text: text, progress: nil, autoHide: true)
             return
@@ -4405,16 +4404,18 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private static func hudVectorIcon(for raw: String) -> UIImage {
-        if raw.contains("☀") || raw == "sun" { return NNIconKit.image(.sunLight, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔇") || raw == "mute" { return NNIconKit.image(.volumeMute, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔊") || raw.contains("🔉") || raw == "vol" { return NNIconKit.image(.volumeUp, size: 22, strokeWidth: 1.95) }
-        if raw.contains("⚡") || raw == "speed" { return NNIconKit.image(.speedBolt, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔓") || raw == "unlock" { return NNIconKit.image(.unlock, size: 22, strokeWidth: 1.95) }
-        if raw.contains("🔒") || raw == "lock" { return NNIconKit.image(.lock, size: 22, strokeWidth: 1.95) }
-        if raw.contains("⏪") || raw == "rw" { return NNIconKit.image(.seekBackward, size: 22, strokeWidth: 1.95) }
-        if raw.contains("▶") || raw == "play" { return NNIconKit.image(.play, size: 22, strokeWidth: 1.95) }
-        if raw.contains("⏸") || raw == "pause" { return NNIconKit.image(.pause, size: 22, strokeWidth: 1.95) }
-        return NNIconKit.image(.seekForward, size: 22, strokeWidth: 1.95)
+        switch raw.lowercased() {
+        case "sun", "brightness": return NNIconKit.image(.sunLight, size: 22, strokeWidth: 1.95)
+        case "mute", "volume_mute": return NNIconKit.image(.volumeMute, size: 22, strokeWidth: 1.95)
+        case "vol", "volume": return NNIconKit.image(.volumeUp, size: 22, strokeWidth: 1.95)
+        case "speed", "bolt": return NNIconKit.image(.speedBolt, size: 22, strokeWidth: 1.95)
+        case "unlock": return NNIconKit.image(.unlock, size: 22, strokeWidth: 1.95)
+        case "lock": return NNIconKit.image(.lock, size: 22, strokeWidth: 1.95)
+        case "rw", "rewind": return NNIconKit.image(.seekBackward, size: 22, strokeWidth: 1.95)
+        case "play": return NNIconKit.image(.play, size: 22, strokeWidth: 1.95)
+        case "pause": return NNIconKit.image(.pause, size: 22, strokeWidth: 1.95)
+        default: return NNIconKit.image(.seekForward, size: 22, strokeWidth: 1.95)
+        }
     }
 
     // MARK: - Actions

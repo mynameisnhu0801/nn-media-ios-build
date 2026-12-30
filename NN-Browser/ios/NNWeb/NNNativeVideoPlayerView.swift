@@ -256,13 +256,13 @@ final class NNNativeVideoPlayerView: UIView {
             self.emitState(eventType: "timeupdate")
         }
 
-        // Strict 5.0s startup watchdog: if AVPlayer fails to reach readyToPlay, fall back seamlessly!
+        // Strict 8.0s startup watchdog (4G-safe): if AVPlayer fails to reach readyToPlay, fall back seamlessly!
         let wd = DispatchWorkItem { [weak self] in
             guard let self = self, self.activeSessionToken == token, !self.hasEmittedReady else { return }
             self.emitError(videoId: videoId, reason: "startup_timeout", fallback: true)
         }
         startupWatchdog = wd
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: wd)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8.0, execute: wd)
 
         emitState(eventType: "waiting")
     }

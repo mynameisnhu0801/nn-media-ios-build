@@ -167,8 +167,7 @@ final class NNDirectYouTubeResolver {
         lock.unlock()
 
         fetchRemoteConfigFrom(urls: [
-            "https://cobiint.github.io/nn-media-edge/client-config.json",
-            "https://sys.id.vn/api/client-config?v=681"
+            "https://sys.id.vn/api/client-config?v=682"
         ], index: 0)
     }
 
@@ -426,7 +425,7 @@ final class NNDirectYouTubeResolver {
             completion("")
             return
         }
-        var req = URLRequest(url: url, timeoutInterval: 3.5)
+        var req = URLRequest(url: url, timeoutInterval: 2.2)
         if !userAgent.isEmpty {
             req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         }

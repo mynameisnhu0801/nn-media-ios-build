@@ -1599,7 +1599,13 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         let authC = self.cookiesHeader
         let authP = self.passToken
         let knownDur = self.currentDuration
-        let fallbackSnap = !self.fallbackUrlStr.isEmpty ? self.fallbackUrlStr : self.primaryUrlStr
+        let primaryIsGoogle: Bool = {
+            guard let h = URL(string: self.primaryUrlStr)?.host?.lowercased() else { return false }
+            return h == "googlevideo.com" || h.hasSuffix(".googlevideo.com")
+        }()
+        let fallbackSnap = primaryIsGoogle
+            ? self.primaryUrlStr
+            : (!self.fallbackUrlStr.isEmpty ? self.fallbackUrlStr : self.primaryUrlStr)
 
         engineDecodeQueue.async { [weak self] in
             guard let self = self else { return }
@@ -2113,6 +2119,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     private func fallbackFromAdtsToAVPlayerOnQueue() {
         let bootGen = ownedStreamBootGen
         let fbUrl = ownedStreamFallbackUrl
+        let vid = ownedStreamVideoId
         let pos = ownedStreamStartSec
         let rate = ownedStreamRate
         cancelAdtsStreamResourcesOnQueue()
@@ -2120,7 +2127,26 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             guard let self = self, self.isActive, self.isBootTokenValid(bootGen) else { return }
             self.engineBooting = false
             self.engineIsAdtsStream = false
-            if !fbUrl.isEmpty && self.player == nil {
+            let fbIsServerApi = fbUrl.contains("sys.id.vn/api/") || fbUrl.hasPrefix("/api/")
+            if !fbUrl.isEmpty && !fbIsServerApi && self.player == nil {
+                self.startPlayer(urlStr: fbUrl, isLocal: false, position: pos, rate: rate)
+            } else if vid.count == 11 && self.player == nil {
+                // Zero-Server Self-Healing Fallback: resolve Direct-to-Edge M4A/HLS straight from Google CDN!
+                NNDirectYouTubeResolver.shared.resolve(videoId: vid, audioOnly: true) { [weak self] res in
+                    DispatchQueue.main.async {
+                        guard let self = self, self.isActive, self.isBootTokenValid(bootGen), self.player == nil else { return }
+                        let directM4a = (res?["directAudioUrl"] as? String) ?? ""
+                        let directHls = (res?["directAudioHlsUrl"] as? String) ?? ""
+                        let directMaster = (res?["directHlsUrl"] as? String) ?? ""
+                        let pick = !directM4a.isEmpty ? directM4a : (!directHls.isEmpty ? directHls : (!directMaster.isEmpty ? directMaster : fbUrl))
+                        if !pick.isEmpty {
+                            self.startPlayer(urlStr: pick, isLocal: false, position: pos, rate: rate)
+                        } else {
+                            self.pushStateEvent(isOffline: false)
+                        }
+                    }
+                }
+            } else if !fbUrl.isEmpty && self.player == nil {
                 self.startPlayer(urlStr: fbUrl, isLocal: false, position: pos, rate: rate)
             } else {
                 self.pushStateEvent(isOffline: false)
@@ -2664,10 +2690,11 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             startAudioEngine(fileURL: cf, isOffline: false, position: pos, rate: rate)
             return
         }
-        // v6.6.0 Zero-Server Direct-to-Edge Music on iOS:
-        // When DAC is Flat/Off and not Lossless, stream directly from Google Edge CDN (0 MB server bandwidth!).
-        // If user activates any DAC preset mid-song, setDac() hot-switches cleanly into Hardware CoreAudio ADTS!
-        if isDirectGoogleUrl && !NNNativeDacProcessor.shared.snapshot().enabled && currentQuality != "lossless" {
+        // v6.8.2 Zero-Server Direct-to-Edge Music on iOS:
+        // Stream directly from Google Edge CDN when forceDirectEdge (home server off) OR when DAC is Flat/Off!
+        // Note: Direct M4A AAC URLs still attach our 48kHz 32-bit Float Hardware DAC tap with 0% home server!
+        let forceDirectEdge = (dict["forceDirectEdge"] as? Bool) == true
+        if isDirectGoogleUrl && (forceDirectEdge || (!NNNativeDacProcessor.shared.snapshot().enabled && currentQuality != "lossless")) {
             startPlayer(urlStr: urlStr, isLocal: false, position: pos, rate: rate)
             return
         }
