@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0C0E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="N&N" />
+  <meta name="description" content="N&amp;N Media — Ứng dụng xem video, lướt Shorts và nghe nhạc nền mượt mà, đồng bộ đa thiết bị trên máy tính, điện thoại và Smart TV." />
+  <title>N&amp;N Media — Ứng dụng xem video &amp; nhạc nền</title>
+  <link rel="canonical" href="https://sys.id.vn/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="N&amp;N Media" />
+  <meta property="og:title" content="N&amp;N Media — Ứng dụng xem video &amp; nhạc nền" />
+  <meta property="og:description" content="Xem video chất lượng cao, lướt Shorts mượt mà, nghe nhạc nền khi khóa màn hình và đồng bộ đa thiết bị." />
+  <meta property="og:url" content="https://sys.id.vn/" />
+  <meta property="og:image" content="https://sys.id.vn/icons/icon-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="N&amp;N Media — Ứng dụng xem video &amp; nhạc nền" />
+  <meta name="twitter:description" content="Xem video, Shorts &amp; nghe nhạc nền tối ưu cho mọi thiết bị." />
+  <meta name="twitter:image" content="https://sys.id.vn/icons/icon-512.png" />
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":"N&N Media","url":"https://sys.id.vn/","inLanguage":"vi","description":"Ứng dụng xem video, lướt Shorts và nghe nhạc nền mượt mà, đồng bộ đa thiết bị."},{"@type":"Organization","name":"N&N Media","url":"https://sys.id.vn/","logo":"https://sys.id.vn/icons/icon-512.png","email":"cobiint\u0040gmail.com","telephone":"+84333310277"}]}</script>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" href="/icons/icon-96.png?v=1" />
+  <link rel="apple-touch-icon" href="/icons/icon-512.png?v=2" />
+  <script src="/nn-brand-splash.js?v=20261228b" defer></script>
+  <script>(function(){try{var e=!!localStorage.getItem("nn_access_pass_v1")||/(?:^|;\s*)nn_authed_hint=1/.test(document.cookie)||/[?&](?:auth_success|auth_error|v|q|code)=/.test(location.search)||location.pathname!=="/"||!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.nnMediaBg)||!!window.NNMobileBridge;e&&(document.documentElement.classList.add("nn-has-pass"),window.__nnEagerBoot=!0)}catch{}})();</script>
+  <style>
+    :root{color-scheme:dark;--accent:#f1f5f9;--text-muted:#94a3b8}
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#0b0c0e;color:#f1f5f9;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;touch-action:manipulation;-webkit-text-size-adjust:100%}
+    .hidden{display:none!important}
+    html.nn-has-pass #accessGate{display:none!important}
+    .app-shell.app-locked,.nn-web-overlay.hidden,.nn-cutout-dock{display:none!important}
+    .access-gate{position:fixed;inset:0;z-index:9999;background:#06070a;overflow:hidden}
+    .access-gate-bg{position:absolute;inset:0;pointer-events:none;z-index:0;overflow:hidden}
+    .ag-silk-a,.ag-silk-b{position:absolute;inset:-20%;pointer-events:none;will-change:transform,opacity;transform:translate3d(0,0,0)}
+    .ag-silk-a{background:radial-gradient(42% 36% at 22% 24%,rgba(248,250,252,.24) 0%,rgba(226,232,240,.10) 38%,transparent 72%),radial-gradient(38% 32% at 78% 76%,rgba(148,163,184,.21) 0%,rgba(100,116,139,.09) 40%,transparent 74%);animation:nnSilkDriftA 12s ease-in-out infinite alternate}
+    .ag-silk-b{background:radial-gradient(40% 34% at 74% 22%,rgba(226,232,240,.20) 0%,rgba(148,163,184,.08) 38%,transparent 70%),radial-gradient(44% 38% at 26% 78%,rgba(100,116,139,.22) 0%,rgba(71,85,105,.09) 42%,transparent 74%);animation:nnSilkDriftB 16s ease-in-out infinite alternate}
+    .access-gate-scroll{position:relative;z-index:1;width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:calc(24px + env(safe-area-inset-top,0px)) 16px calc(28px + env(safe-area-inset-bottom,0px));overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;scrollbar-width:none;-ms-overflow-style:none}
+    .access-gate-scroll::-webkit-scrollbar{display:none}
+    @keyframes nnSilkDriftA{0%{transform:translate3d(-10%,-7%,0) scale(1);opacity:.85}50%{transform:translate3d(10%,7%,0) scale(1.12);opacity:1}100%{transform:translate3d(-5%,10%,0) scale(1.04);opacity:.9}}
+    @keyframes nnSilkDriftB{0%{transform:translate3d(10%,7%,0) scale(1.06);opacity:.9}50%{transform:translate3d(-11%,-8%,0) scale(.96);opacity:.78}100%{transform:translate3d(7%,-9%,0) scale(1.1);opacity:1}}
+    .access-gate-card{position:relative;z-index:2;width:100%;max-width:440px;margin:auto;background:rgba(16,18,24,.78);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid rgba(226,232,240,.14);border-radius:22px;padding:26px 24px 20px;box-shadow:0 28px 80px rgba(0,0,0,.72),inset 0 1px 0 rgba(255,255,255,.08)}
+    .access-gate-brand{display:flex;align-items:center;gap:14px;margin-bottom:16px}
+    .access-gate-logo{width:52px;height:52px;border-radius:14px;box-shadow:0 10px 28px rgba(226,232,240,.18)}
+    .access-gate-title{margin:0;font-size:21px;font-weight:800;letter-spacing:.04em;color:#f8fafc}
+    .access-gate-sub{margin:3px 0 0;font-size:12px;letter-spacing:.03em;color:#94a3b8}
+    .access-gate-desc{margin:0 0 16px;font-size:13px;line-height:1.55;color:#94a3b8}
+    .access-gate-form{display:flex;flex-direction:column;gap:13px}
+    .access-field{display:flex;flex-direction:column;gap:6px}
+    .access-field label{font-size:12px;font-weight:600;letter-spacing:.02em;color:#cbd5e1}
+    .muted{color:#64748b;font-weight:400}
+    .access-input{width:100%;height:46px;padding:0 14px;border-radius:12px;border:1px solid rgba(255,255,255,.11);background:rgba(8,10,14,.72);color:#f8fafc;font-size:15px;outline:none;transition:border-color .18s ease,box-shadow .18s ease}
+    .access-input::placeholder{color:#475569}
+    .access-input:focus{border-color:rgba(226,232,240,.55);box-shadow:0 0 0 3px rgba(226,232,240,.12)}
+    .access-error{padding:10px 12px;border-radius:10px;background:rgba(239,68,68,.12);border:1px solid rgba(239,68,68,.30);color:#fca5a5;font-size:12.5px;line-height:1.45}
+    .access-submit-btn{width:100%;height:46px;margin-top:2px;border:0;border-radius:12px;background:linear-gradient(180deg,#ffffff 0%,#dbe3ee 100%);color:#090b10;font-size:14.5px;font-weight:700;letter-spacing:.01em;cursor:pointer;box-shadow:0 6px 20px rgba(226,232,240,.14),inset 0 1px 0 rgba(255,255,255,.9);transition:transform .14s ease,filter .14s ease}
+    .access-submit-btn:hover{filter:brightness(1.04);transform:translateY(-1px)}
+    .access-submit-btn:active{transform:translateY(0)}
+    .access-submit-btn:disabled{opacity:.6;cursor:not-allowed}
+    .access-secondary-btn{width:100%;height:40px;margin-top:6px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:transparent;color:#d1d5db;font-size:13.5px;font-weight:600;cursor:pointer}
+    .access-pending-box,.access-verify-box{display:flex;flex-direction:column;gap:12px}
+    .access-pending-badge{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:6px 12px;border-radius:999px;background:rgba(226,232,240,.12);border:1px solid rgba(226,232,240,.30);color:#f1f5f9;font-size:12.5px;font-weight:700}
+    .access-pulse-dot{width:8px;height:8px;border-radius:50%;background:#e2e8f0}
+    .access-pending-email,.access-verify-email{padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);font-size:14.5px;font-weight:700;color:#fff;text-align:center;word-break:break-all}
+    .access-pending-msg{margin:0;font-size:13.5px;line-height:1.6;color:#d1d5db}
+    .access-verify-badge{display:inline-flex;align-items:center;justify-content:center;align-self:center;gap:6px;padding:6px 14px;border-radius:999px;background:rgba(226,232,240,.10);border:1px solid rgba(226,232,240,.24);color:#e2e8f0;font-size:12px;font-weight:600;letter-spacing:.02em}
+    .access-verify-warn{padding:11px 13px;border-radius:12px;background:rgba(239,68,68,.15);border:1px solid rgba(248,113,113,.42);color:#fecaca;font-size:13px;line-height:1.5}
+    .google-signin-btn{width:100%;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,.2);background:#fff;color:#1f1f1f;font-size:14px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+    .access-gate-foot{margin-top:16px;padding-top:13px;border-top:1px solid rgba(255,255,255,.08);font-size:12.5px;color:var(--text-muted);text-align:center;line-height:1.55}
+    .gate-showcase{width:100%;margin:11px 0 0;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.09);border-radius:12px;text-align:left;overflow:hidden}
+    .gate-showcase[open]{background:rgba(15,17,22,.72);border-color:rgba(255,255,255,.14)}
+    .gate-showcase-toggle{list-style:none;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 13px;cursor:pointer;user-select:none;font-size:12.8px;font-weight:600;color:#cbd5e1}
+    .gate-showcase-toggle::-webkit-details-marker{display:none}
+    .gate-showcase-toggle:hover{color:#fff;background:rgba(255,255,255,.03)}
+    .gate-showcase-toggle h2{margin:0;font-size:12.8px;font-weight:600;color:inherit;display:inline-flex;align-items:center;gap:7px;line-height:1.35}
+    .gate-showcase-chev{width:15px;height:15px;flex-shrink:0;color:#94a3b8;transition:transform .2s ease}
+    .gate-showcase[open] .gate-showcase-chev{transform:rotate(180deg);color:#fff}
+    .gate-showcase-body{padding:12px 13px 13px;border-top:1px solid rgba(255,255,255,.07)}
+    .gate-meta-links{font-size:12px;line-height:1.7;color:#9aa3b2;text-align:center;padding-bottom:10px;margin-bottom:10px;border-bottom:1px solid rgba(255,255,255,.07)}
+    .gate-meta-links a{color:#cbd5e1;text-decoration:underline}
+    .gate-meta-contact{margin-top:4px;font-size:12px;color:#9aa3b2}
+    .gate-meta-contact a{color:#e2e8f0;text-decoration:none}
+    .gate-meta-contact a:hover{color:#fff;text-decoration:underline}
+    .gate-showcase-lead{margin:0 0 10px;font-size:12.5px;line-height:1.6;color:#cbd5e1}
+    .gate-usp-grid{display:grid;grid-template-columns:1fr;gap:8px}
+    .gate-usp-card{background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:10px 11px}
+    .gate-usp-card h3{margin:0 0 4px;font-size:13px;font-weight:700;color:#fff}
+    .gate-usp-card p{margin:0;font-size:12.2px;line-height:1.52;color:#cbd5e1}
+    .toast{position:fixed;left:50%;bottom:calc(32px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);padding:10px 16px;border-radius:999px;background:rgba(24,27,36,.96);border:1px solid rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:600;z-index:25000;box-shadow:0 10px 30px rgba(0,0,0,.6)}
+  </style>
+</head>
+<body>
+  <!-- Access Gate & Public Ecosystem Showcase (Instant Frame-0 Render) -->
+  <div id="accessGate" class="access-gate" role="region" aria-labelledby="accessGateTitle">
+    <div class="access-gate-bg" aria-hidden="true">
+      <span class="ag-silk-a"></span>
+      <span class="ag-silk-b"></span>
+    </div>
+    <div class="access-gate-scroll">
+    <div class="access-gate-card">
+      <div class="access-gate-brand">
+        <img src="/icons/icon-96.webp?v=1" width="48" height="48" decoding="async" alt="N&N MEDIA" class="access-gate-logo" />
+        <div>
+          <h1 id="accessGateTitle" class="access-gate-title">N&amp;N MEDIA</h1>
+          <p class="access-gate-sub">Private Media &amp; Hi-Res Audio</p>
+        </div>
+      </div>
+
+      <form id="accessGateForm" class="access-gate-form">
+        <p class="access-gate-desc">
+          Nhập Email được cấp quyền để truy cập. Tài khoản mới sẽ tự động gửi yêu cầu phê duyệt.
+        </p>
+        <div class="access-field">
+          <label for="accessEmailInput">Email</label>
+          <input
+            type="email"
+            id="accessEmailInput"
+            class="access-input"
+            placeholder="name@gmail.com"
+            autocomplete="email"
+            required
+          />
+        </div>
+        <div class="access-field">
+          <label for="accessNoteInput">Ghi chú thiết bị <span class="muted">(tùy chọn)</span></label>
+          <input
+            type="text"
+            id="accessNoteInput"
+            class="access-input"
+            placeholder="iPhone • MacBook • TV"
+            maxlength="80"
+          />
+        </div>
+        <div id="accessGateError" class="access-error hidden"></div>
+        <button type="submit" id="accessSubmitBtn" class="access-submit-btn">
+          Tiếp tục
+        </button>
+      </form>
+
+      <div id="accessPendingBox" class="access-pending-box hidden">
+        <div class="access-pending-badge">
+          <span class="access-pulse-dot"></span>
+          <span>Đang chờ phê duyệt</span>
+        </div>
+        <div class="access-pending-email" id="accessPendingEmail"></div>
+        <p class="access-pending-msg" id="accessPendingMsg">
+          Yêu cầu đã được gửi tới quản trị viên. Sau khi duyệt, nhấn kiểm tra lại để truy cập ngay.
+        </p>
+        <button type="button" id="accessRecheckBtn" class="access-submit-btn">
+          Kiểm tra lại
+        </button>
+        <button type="button" id="accessChangeEmailBtn" class="access-secondary-btn">
+          Đổi địa chỉ Email
+        </button>
+      </div>
+
+      <div id="accessGoogleVerifyBox" class="access-verify-box hidden">
+        <div class="access-verify-badge">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/><circle cx="12" cy="16" r="1.2"/></svg>
+          <span>Xác thực tài khoản Google</span>
+        </div>
+        <div class="access-verify-email" id="accessVerifyEmail"></div>
+        <p class="access-pending-msg" id="accessVerifyDesc">
+          Đăng nhập đúng tài khoản Google trùng khớp với Email trên để hoàn tất bảo mật thiết bị.
+        </p>
+        <div id="accessVerifyWarn" class="access-verify-warn hidden"></div>
+        <button type="button" id="accessVerifyGoogleBtn" class="google-signin-btn">
+          <svg viewBox="0 0 24 24" width="20" height="20"><path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"/><path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"/></svg>
+          <span>Tiếp tục với Google</span>
+        </button>
+        <button type="button" id="accessVerifyChangeEmailBtn" class="access-secondary-btn">
+          Đổi địa chỉ Email
+        </button>
+      </div>
+
+      <div class="access-gate-foot">
+        <span style="display:inline-flex;align-items:center;justify-content:center;gap:7px;text-align:center;"><svg viewBox="0 0 24 24" width="14" height="14" style="flex-shrink:0;color:#94a3b8;" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5.5c0 4.5-3 8.1-7 9.5-4-1.4-7-5-7-9.5V6l7-3z"/><path d="M9.5 12.2l1.8 1.8 3.4-3.6"/></svg><span>Xác thực một lần • Duy trì phiên tự động trên thiết bị này.</span></span>
+        <details class="gate-showcase" aria-labelledby="gateShowcaseHeading">
+          <summary class="gate-showcase-toggle">
+            <h2 id="gateShowcaseHeading">
+              <svg viewBox="0 0 24 24" width="15" height="15" style="flex-shrink:0;" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
+              <span>Thông tin &amp; Chính sách</span>
+            </h2>
+            <svg class="gate-showcase-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </summary>
+          <div class="gate-showcase-body">
+            <div class="gate-meta-links">
+              <div>
+                <a href="/gioi-thieu">Giới thiệu</a>
+                <span style="margin:0 5px;">•</span>
+                <a href="/du-an">Dự án</a>
+                <span style="margin:0 5px;">•</span>
+                <a href="/bai-viet">Bài viết</a>
+                <span style="margin:0 5px;">•</span>
+                <a href="/privacy">Chính sách bảo mật</a>
+                <span style="margin:0 5px;">•</span>
+                <a href="/terms">Điều khoản dịch vụ</a>
+              </div>
+              <div class="gate-meta-contact">
+                Liên hệ cá nhân:
+                <!--email_off--><a href="mailto:cobiint@gmail.com">cobiint@gmail.com</a><!--/email_off-->
+                <span style="margin:0 5px;">•</span>
+                <a href="tel:0333310277">0333310277</a>
+                <span style="margin:0 5px;">•</span>
+                <a href="https://zalo.me/0333310277" target="_blank" rel="noopener">Zalo</a>
+              </div>
+            </div>
+            <p class="gate-showcase-lead">
+              <b>N&amp;N Media</b> là không gian giải trí đa phương tiện riêng tư dành cho thành viên được cấp quyền — tối ưu trải nghiệm xem video, thưởng thức âm nhạc và đồng bộ liền mạch trên Web, iPhone, Android và Smart TV.
+            </p>
+            <div class="gate-usp-grid">
+              <div class="gate-usp-card">
+                <h3>Trải nghiệm xem mượt mà &amp; liền mạch</h3>
+                <p>Khởi phát nhanh, hình ảnh sắc nét theo điều kiện mạng và hỗ trợ điều hướng theo từng phân đoạn nội dung một cách trực quan.</p>
+              </div>
+              <div class="gate-usp-card">
+                <h3>Âm thanh tinh chỉnh &amp; Nghe nhạc nền</h3>
+                <p>Tùy biến chất âm theo sở thích cá nhân và chuyển sang chế độ nghe nhạc nền tiết kiệm pin khi tắt màn hình hoặc dùng ứng dụng khác.</p>
+              </div>
+              <div class="gate-usp-card">
+                <h3>Đồng bộ đa thiết bị &amp; Nghe ngoại tuyến</h3>
+                <p>Tự động đồng bộ lịch sử, danh sách yêu thích theo từng tài khoản và hỗ trợ lưu nhạc trực tiếp trên thiết bị để thưởng thức mọi lúc không cần mạng.</p>
+              </div>
+              <div class="gate-usp-card">
+                <h3>Quyền riêng tư khép kín &amp; N&amp;N Cloud</h3>
+                <p>Kiểm soát truy cập chặt chẽ theo danh sách phê duyệt cá nhân, duy trì phiên sử dụng an toàn và kết nối đồng nhất với không gian lưu trữ N&amp;N Cloud.</p>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
+    </div>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell app-locked sidebar-collapsed">
+    <!-- Adaptive Display Cutout Liquid Anchor (Pure Hardware Silhouette + Subtle Brand Aura) -->
+    <button
+      type="button"
+      class="nn-cutout-dock"
+      id="nnCutoutDock"
+      aria-label="Mở thanh tìm kiếm"
+      title="Chạm để mở thanh tìm kiếm"
+    >
+      <span class="nn-cutout-halo" aria-hidden="true"></span>
+    </button>
+
+    <!-- Top Header Bar -->
+    <header class="topbar" id="topbar">
+      <div class="topbar-left">
+        <button class="icon-btn desktop-only" id="sidebarToggleBtn" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h15M4 12h10M4 17h16"/></svg>
+        </button>
+        <a class="brand" href="/" id="brandHomeBtn">
+          <img src="/icons/icon-96.webp?v=1" width="28" height="28" decoding="async" alt="N&N" class="brand-logo" />
+          <span class="brand-name">N&amp;N</span>
+        </a>
+      </div>
+
+      <div class="search-wrap" id="searchWrap">
+        <form class="search-form" id="searchForm" autocomplete="off">
+          <input
+            type="search"
+            id="searchInput"
+            class="search-input"
+            placeholder="Tìm kiếm"
+            enterkeyhint="search"
+            aria-label="Tìm kiếm"
+          />
+          <button type="button" class="search-clear hidden" id="searchClearBtn" aria-label="Xóa">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+          </button>
+          <button type="submit" class="search-submit" id="searchSubmitBtn" aria-label="Tìm">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.6 15.6L20 20"/></svg>
+          </button>
+          <button
+            type="button"
+            class="search-inline-voice hidden"
+            id="searchInlineVoiceBtn"
+            title="Tìm kiếm bằng giọng nói"
+            aria-label="Tìm kiếm bằng giọng nói"
+          >
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9.2" y="3" width="5.6" height="10" rx="2.8"/><path d="M6.2 11.2a5.8 5.8 0 0 0 11.6 0M12 17v4M9.2 21h5.6"/></svg>
+          </button>
+        </form>
+        <button
+          type="button"
+          class="voice-topbar-btn"
+          id="topbarVoiceBtn"
+          title="Tìm kiếm bằng giọng nói (Tiếng Việt)"
+          aria-label="Tìm kiếm bằng giọng nói"
+        >
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="9.2" y="3" width="5.6" height="10" rx="2.8"/><path d="M6.2 11.2a5.8 5.8 0 0 0 11.6 0M12 17v4M9.2 21h5.6"/></svg>
+        </button>
+        <div class="suggest-dropdown hidden" id="suggestDropdown"></div>
+      </div>
+
+      <div class="topbar-right">
+        <button class="icon-btn" id="installPwaBtn" title="Cài đặt ứng dụng / Shortcut" aria-label="Cài đặt">
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v10.5M8.2 10.5L12 14.3l3.8-3.8"/><path d="M4.5 16.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/></svg>
+        </button>
+        <button class="auth-btn" id="authBtn" type="button" aria-label="Đăng nhập">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8.2" r="3.4"/><path d="M5.2 19.6c1.5-3.1 4-4.6 6.8-4.6s5.3 1.5 6.8 4.6"/></svg>
+          <span class="auth-btn-label">Đăng nhập</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Desktop Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="sidebar-nav">
+        <button class="nav-item active" data-tab="home">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.8L12 4l8.5 6.8V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 21v-5.5"/></svg>
+          <span>Trang chủ</span>
+        </button>
+        <button class="nav-item" data-tab="shorts">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="3" width="11.6" height="18" rx="3.4"/><polygon points="10.4,9.2 15.2,12 10.4,14.8" fill="currentColor" stroke="none"/></svg>
+          <span>Shorts</span>
+        </button>
+        <button class="nav-item" data-tab="music">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="2.6"/><path d="M12 6.5v2.9"/></svg>
+          <span>Music</span>
+        </button>
+        <button class="nav-item" data-tab="library">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="9.6" r="2.7"/><path d="M7.4 17.8c1.1-2.1 2.7-3.1 4.6-3.1s3.5 1 4.6 3.1"/></svg>
+          <span>Bạn</span>
+        </button>
+      </nav>
+      <div class="sidebar-divider"></div>
+      <div class="sidebar-section">
+        <div class="sidebar-title">Hệ sinh thái của NHƯ.IT</div>
+        <button class="sidebar-link sidebar-action-btn" id="sidebarInstallBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5v10.5M8.2 10.5L12 14.3l3.8-3.8"/><path d="M4.5 16.5v2a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-2"/></svg>
+          <span>Cài đặt</span>
+        </button>
+        <a class="sidebar-link" id="sidebarCloudLink" href="/cloud" target="_blank" rel="noopener">
+          <span class="eco-nn-icon">
+            <img src="/icons/icon-96.webp?v=1" width="20" height="20" loading="lazy" decoding="async" alt="N&amp;N Cloud" />
+            <span class="eco-nn-badge cloud" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.8 19h10.7a4 4 0 0 0 .5-7.9A5.5 5.5 0 0 0 7.2 9.4 4.2 4.2 0 0 0 6.8 19z"/></svg>
+            </span>
+          </span>
+          <span>Cloud</span>
+        </a>
+        <a class="sidebar-link" id="sidebarWebLink" href="/api/auth/browser-sso" target="_blank" rel="noopener nofollow">
+          <span class="eco-nn-icon">
+            <img src="/icons/icon-96.webp?v=1" width="20" height="20" loading="lazy" decoding="async" alt="N&amp;N Web" />
+            <span class="eco-nn-badge web" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18"/></svg>
+            </span>
+          </span>
+          <span>Web</span>
+        </a>
+      </div>
+    </aside>
+
+    <!-- Main Content Viewport -->
+    <main class="main-content" id="mainContent">
+      <!-- HOME / SEARCH / CHANNEL VIEW -->
+      <section class="view" id="feedView">
+        <div class="chips-bar" id="categoryChips">
+          <button class="chip active" data-cat="all">Tất cả</button>
+          <button type="button" class="chip chip-filter" id="contentFilterChipBtn" title="Lọc nội dung &amp; phim theo sở thích tài khoản">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2" fill="currentColor"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2" fill="currentColor"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2" fill="currentColor"/></svg>
+            <span>Bộ lọc phim</span>
+            <span class="chip-filter-count hidden" id="contentFilterChipCount"></span>
+          </button>
+          <span class="dynamic-chips-slot" id="dynamicPersonalChips"></span>
+          <button class="chip" data-cat="music">Âm nhạc</button>
+          <button class="chip" data-cat="gaming">Trò chơi</button>
+          <button class="chip" data-cat="live">Trực tiếp</button>
+          <button class="chip" data-cat="entertainment">Giải trí</button>
+          <button class="chip" data-cat="news">Tin tức</button>
+          <button class="chip" data-cat="sports">Thể thao</button>
+          <button class="chip" data-cat="tech">Công nghệ</button>
+          <button class="chip" data-cat="podcast">Podcast</button>
+          <button class="chip" data-cat="travel">Ẩm thực &amp; Du lịch</button>
+          <button class="chip" data-cat="recent">Mới tải lên</button>
+          <button class="chip" data-cat="foryou">Đề xuất cho bạn</button>
+          <button class="chip chip-refresh" id="refreshHomeBtn" title="Làm mới trang chủ">↻ Làm mới</button>
+        </div>
+        <div class="active-filter-bar hidden" id="activeFilterBar" role="region" aria-label="Bộ lọc nội dung đang bật"></div>
+        <div class="channel-profile-header hidden" id="channelProfileHeader"></div>
+        <div class="feed-header hidden" id="feedHeader">
+          <h2 id="feedTitle">Kết quả tìm kiếm</h2>
+          <button class="text-btn" id="feedBackHomeBtn">Về trang chủ</button>
+        </div>
+        <section class="home-ai-curator hidden" id="homeAiCurator" aria-label="Tuyển chọn AI cá nhân hóa"></section>
+        <div class="video-grid" id="videoGridTop"></div>
+        <div class="home-shorts-shelf hidden" id="homeShortsShelf">
+          <div class="shorts-shelf-head">
+            <div class="shorts-shelf-title">
+              <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="3" width="11.6" height="18" rx="3.4"/><polygon points="10.4,9.2 15.2,12 10.4,14.8" fill="currentColor" stroke="none"/></svg>
+              <span>Shorts</span>
+            </div>
+            <button class="text-btn" id="viewAllShortsBtn">Xem tất cả</button>
+          </div>
+          <div class="shorts-shelf-track">
+            <button type="button" class="shorts-nav-arrow prev hidden" id="shortsShelfPrev" aria-label="Cuộn Shorts sang trái">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+            <div class="shorts-shelf-row" id="homeShortsRow"></div>
+            <button type="button" class="shorts-nav-arrow next hidden" id="shortsShelfNext" aria-label="Cuộn Shorts sang phải">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="home-shelves-wrap hidden" id="homeShelvesWrap"></div>
+        <div class="home-more-heading hidden" id="homeMoreHeading">
+          <span>Khám phá thêm</span>
+        </div>
+        <div class="video-grid" id="videoGrid"></div>
+      </section>
+
+      <!-- SHORTS VIEW -->
+      <section class="view hidden" id="shortsView">
+        <div class="shorts-scroller" id="shortsScroller"></div>
+      </section>
+
+      <!-- WATCH VIEW (Custom YouTube-style Interactive Player + Mobile-Optimized Options) -->
+      <section class="view hidden" id="watchView">
+        <!-- YouTube-Web-Style Smooth Double-Buffered Ambient Mode Halo -->
+        <div class="watch-ambient-bg" id="watchAmbientBg" aria-hidden="true">
+          <img id="watchAmbientFallbackImg" class="watch-ambient-fallback-img" src="" alt="" decoding="async" />
+          <div class="ambient-drift-stage">
+            <canvas id="watchAmbientCanvasA" class="watch-ambient-canvas amb-slot-a" width="24" height="14"></canvas>
+            <canvas id="watchAmbientCanvasB" class="watch-ambient-canvas amb-slot-b" width="24" height="14"></canvas>
+          </div>
+        </div>
+        <div class="watch-layout">
+          <div class="watch-primary">
+            <div class="player-stage controls-visible" id="playerStage">
+              <!-- YouTube-Style Smooth Double-Buffered Ambient Glow (60fps/120Hz GPU crossfade!) -->
+              <div class="ambient-glow-layer" id="ambientGlowLayer" aria-hidden="true">
+                <img id="ambientFallbackImg" class="ambient-fallback-img" src="" alt="" />
+                <div class="ambient-drift-stage">
+                  <canvas id="ambientCanvasA" class="ambient-canvas amb-slot-a" width="24" height="14"></canvas>
+                  <canvas id="ambientCanvasB" class="ambient-canvas amb-slot-b" width="24" height="14"></canvas>
+                </div>
+              </div>
+              <video
+                id="mainVideo"
+                class="main-video"
+                playsinline
+                webkit-playsinline
+                x-webkit-airplay="allow"
+                crossorigin="anonymous"
+                preload="auto"
+              ></video>
+              <audio id="bgAudio" preload="auto" playsinline x-webkit-airplay="allow" crossorigin="anonymous"></audio>
+
+              <!-- Audio-Only Cover Overlay -->
+              <div class="audio-only-overlay hidden" id="audioOnlyOverlay">
+                <img id="audioCoverImg" src="" alt="" class="audio-cover-bg" />
+                <div class="audio-cover-card">
+                  <img id="audioCoverThumb" src="" alt="" class="audio-cover-thumb" />
+                  <div class="audio-cover-badge-row">
+                    <div class="audio-cover-badge">CHẾ ĐỘ NHẠC NỀN • TIẾT KIỆM PIN</div>
+                    <span class="audio-dsp-tag hidden" id="audioDspTag">Hi-Fi DSP</span>
+                  </div>
+                  <div class="audio-eq-bars" id="audioEqBars" aria-hidden="true">
+                    <span></span><span></span><span></span><span></span><span></span>
+                  </div>
+                  <div class="audio-cover-title" id="audioCoverTitle"></div>
+                  <div class="audio-cover-channel" id="audioCoverChannel"></div>
+                </div>
+              </div>
+
+              <!-- Fullscreen Touch Screen Lock Overlay -->
+              <div class="screen-lock-overlay hidden" id="screenLockOverlay">
+                <button type="button" class="screen-lock-pill" id="screenUnlockBtn" title="Chạm để mở khoá" aria-label="Chạm để mở khoá">
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.6-1.7"/></svg>
+                </button>
+              </div>
+
+              <!-- 2x Hold Fast-Forward Pill -->
+              <div class="hold-speed-pill hidden" id="holdSpeedPill"><span style="display:inline-flex;align-items:center;gap:6px;"><span>Tốc độ 2x</span><svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><polygon points="3,6 12,12 3,18"/><polygon points="12,6 21,12 12,18"/></svg></span></div>
+
+              <!-- Double-Tap / Double-Click Seek Ripple Feedback -->
+              <div class="seek-ripple left hidden" id="seekFeedbackLeft">
+                <div class="seek-ripple-inner">
+                  <span class="seek-arrows">«</span>
+                  <span id="seekLeftLabel">10 giây</span>
+                </div>
+              </div>
+              <div class="seek-ripple right hidden" id="seekFeedbackRight">
+                <div class="seek-ripple-inner">
+                  <span class="seek-arrows">»</span>
+                  <span id="seekRightLabel">10 giây</span>
+                </div>
+              </div>
+
+              <!-- Loading Spinner -->
+              <div class="player-loading hidden" id="playerLoading">
+                <div class="spinner"></div>
+              </div>
+
+              <!-- Age-Restricted / Unavailable Video Handoff Card (Liquid Platinum) -->
+              <div class="player-unavail-overlay hidden" id="playerUnavailableOverlay" role="alert">
+                <div class="player-unavail-bg" id="playerUnavailBg"></div>
+                <div class="player-unavail-card">
+                  <div class="player-unavail-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.8-3 8.8-7 10-4-1.2-7-5.2-7-10V6l7-3z"/><path d="M12 8.5v4"/><path d="M12 15.8h.01"/></svg>
+                  </div>
+                  <div class="player-unavail-title" id="playerUnavailTitle">Video giới hạn độ tuổi (18+)</div>
+                  <div class="player-unavail-msg" id="playerUnavailMsg">Video này bị YouTube giới hạn độ tuổi (18+) và yêu cầu xác minh trực tiếp trên YouTube.</div>
+                  <div class="player-unavail-actions">
+                    <button type="button" class="player-unavail-btn primary" id="playerUnavailNnWebBtn">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8"/><path d="M12 3a13.5 13.5 0 0 0 0 18M12 3a13.5 13.5 0 0 1 0 18"/></svg>
+                      <span>Xem qua N&amp;N Web</span>
+                    </button>
+                    <a class="player-unavail-btn secondary" id="playerUnavailYtLink" href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3h7v7"/><path d="M10 14L21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/></svg>
+                      <span>Mở trên YouTube</span>
+                    </a>
+                    <button type="button" class="player-unavail-btn secondary" id="playerUnavailNextBtn">
+                      <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13l9.5-6.5L5 5.5zM16.5 5.5h2v13h-2v-13z"/></svg>
+                      <span>Phát video tiếp theo</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Closed Captions / Subtitles Overlay (Default OFF) -->
+              <div class="player-captions-layer hidden" id="playerCaptionsLayer" aria-live="off">
+                <span class="player-caption-box" id="playerCaptionText"></span>
+              </div>
+
+              <!-- Interactive Gesture + Custom Controls Layer -->
+              <div class="player-overlay" id="playerOverlay">
+                <!-- Top Bar Inside Player -->
+                <div class="po-top">
+                  <div class="po-top-left">
+                    <button class="po-icon-btn" id="poMinimizeBtn" title="Thu nhỏ video">
+                      <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5L12 15l5.5-5.5"/></svg>
+                    </button>
+                    <span class="po-fs-title" id="poFsTitle"></span>
+                  </div>
+                  <div class="po-top-right">
+                    <button class="po-icon-btn" id="poAudioBtn" title="Chế độ chỉ nghe nhạc nền" aria-label="Chế độ chỉ nghe nhạc nền">
+                      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17.5V6.5l10-2v11"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+                    </button>
+                    <button class="po-icon-btn" id="poDspBtn" title="Âm thanh Hi-Fi &amp; Equalizer DSP">
+                      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 15v-6M8 19V5M12 16V8M16 20V4M20 14v-4"/></svg>
+                    </button>
+                    <button class="po-icon-btn" id="poSettingsBtn" title="Chất lượng, tốc độ & hẹn giờ">
+                      <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M4 7h8m4 0h4M4 12h4m4 0h8M4 17h10m4 0h2"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="16" cy="17" r="2"/></svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Center Playback Controls -->
+                <div class="po-center">
+                  <button class="po-circle-btn sm" id="poPrevBtn" aria-label="Bài trước">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6v12"/><polygon points="18,6 10,12 18,18" fill="currentColor" stroke="none"/></svg>
+                  </button>
+                  <button class="po-circle-btn lg" id="poPlayPauseBtn" aria-label="Phát / Tạm dừng">
+                    <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M8.5 6.5v11M15.5 6.5v11"/></svg>
+                  </button>
+                  <button class="po-circle-btn sm" id="poNextBtn" aria-label="Bài tiếp theo">
+                    <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6,6 14,12 6,18" fill="currentColor" stroke="none"/><path d="M18 6v12"/></svg>
+                  </button>
+                </div>
+
+                <!-- Bottom Scrubber & Controls -->
+                <div class="po-bottom">
+                  <div class="po-progress-wrap" id="poProgressWrap">
+                    <div class="po-seek-preview hidden" id="poSeekPreview" aria-hidden="true">
+                      <div class="po-seek-thumb" id="poSeekThumb"></div>
+                      <div class="po-seek-time" id="poSeekTime">0:00</div>
+                    </div>
+                    <div class="po-progress-bg">
+                      <div class="po-progress-buf" id="poProgressBuf"></div>
+                      <div class="po-progress-hover" id="poProgressHover"></div>
+                      <div class="po-progress-fill" id="poProgressFill"></div>
+                      <div class="po-progress-thumb" id="poProgressThumb"></div>
+                    </div>
+                    <input type="range" id="poSeekRange" class="po-seek-input" min="0" max="10000" value="0" aria-label="Tua video" />
+                  </div>
+                  <div class="po-bottom-row">
+                    <div class="po-bottom-left">
+                      <span class="po-time" id="poTimeLabel">0:00 / 0:00</span>
+                      <button class="po-icon-btn desktop-only" id="poMuteBtn" title="Tắt / Bật tiếng">
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></svg>
+                      </button>
+                      <input type="range" id="poVolRange" class="po-vol-input desktop-only" min="0" max="1" step="0.05" value="1" aria-label="Âm lượng" />
+                    </div>
+                    <div class="po-bottom-right">
+                      <button type="button" class="po-icon-btn po-fs-only" id="poLockBtn" title="Khoá cảm ứng màn hình" aria-label="Khoá cảm ứng màn hình">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+                      </button>
+                      <button type="button" class="po-icon-btn po-fs-only" id="poZoomBtn" title="Vừa khung / Phóng đầy màn hình" aria-label="Vừa khung hoặc phóng đầy màn hình">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+                      </button>
+                      <span class="po-quality-tag" id="poQualityTag">720p</span>
+                      <button class="po-icon-btn" id="poPipBtn" title="Hình trong hình (PiP)">
+                        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4.5" width="18" height="14" rx="2.4"/><rect x="11.5" y="10.5" width="7" height="5" rx="1.2" fill="currentColor" stroke="none"/></svg>
+                      </button>
+                      <button class="po-icon-btn" id="poFullscreenBtn" title="Toàn màn hình">
+                        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 9V5.5a1 1 0 0 1 1-1H9M15 4.5h3.5a1 1 0 0 1 1 1V9M19.5 15v3.5a1 1 0 0 1-1 1H15M9 19.5H5.5a1 1 0 0 1-1-1V15"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Fullscreen Swipe-Up Related Video Drawer (YouTube-Native) -->
+              <div class="po-fs-drawer hidden" id="poFsRelatedDrawer" aria-hidden="true" role="dialog" aria-label="Video tiếp theo">
+                <div class="po-fs-drawer-backdrop" id="poFsDrawerBackdrop"></div>
+                <div class="po-fs-drawer-sheet" id="poFsDrawerSheet">
+                  <div class="po-fs-drawer-handle-area" id="poFsDrawerHandle">
+                    <span class="po-fs-drawer-pill"></span>
+                    <div class="po-fs-drawer-head">
+                      <div class="po-fs-drawer-title">
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h10"/><polygon points="17,12 22,15 17,18" fill="currentColor" stroke="none"/></svg>
+                        <span>Video tiếp theo</span>
+                      </div>
+                      <button type="button" class="po-fs-drawer-close" id="poFsDrawerCloseBtn" aria-label="Đóng danh sách">
+                        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="po-fs-drawer-rail" id="poFsDrawerRail"></div>
+                </div>
+              </div>
+
+              <!-- Smart End-Screen Overlay (Fullscreen & Inline YouTube-Native) -->
+              <div class="po-endscreen hidden" id="poEndscreenOverlay" aria-hidden="true" role="region" aria-label="Video tiếp theo">
+                <div class="po-endscreen-bg" id="poEndscreenBg"></div>
+                <div class="po-endscreen-inner">
+                  <div class="po-endscreen-top">
+                    <div class="po-endscreen-status" id="poEndscreenStatus">Video tiếp theo</div>
+                    <div class="po-endscreen-top-actions">
+                      <button type="button" class="po-endscreen-action-btn" id="poEndscreenReplayBtn">
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                        <span>Xem lại</span>
+                      </button>
+                      <button type="button" class="po-endscreen-icon-btn" id="poEndscreenCloseBtn" aria-label="Đóng">
+                        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="po-endscreen-body" id="poEndscreenBody"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Video Metadata + Mobile-Friendly Horizontal Action Pills -->
+            <div class="watch-meta">
+              <div class="watch-title-row">
+                <h1 class="watch-title" id="watchTitle"></h1>
+                <span class="watch-ai-badge hidden" id="watchAiFilmBadge" title="Phim/Video được tạo hoặc hỗ trợ bởi trí tuệ nhân tạo">
+                  <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
+                  <span id="watchAiFilmBadgeText">Phim AI</span>
+                </span>
+              </div>
+              <div class="watch-stats-line" id="watchStats"></div>
+
+              <div class="watch-channel-bar">
+                <div class="channel-pill" id="watchChannelBtn">
+                  <div class="channel-avatar-fallback" id="watchChannelAvatar">N</div>
+                  <div class="channel-name" id="watchChannelName"></div>
+                </div>
+                <button class="subscribe-pill" id="subscribeBtn">Đăng ký</button>
+              </div>
+
+              <div class="watch-actions-scroll">
+                <button class="action-pill" id="favoriteBtn" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M12 17.27L18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>
+                  <span>Yêu thích</span>
+                </button>
+                <button class="action-pill hidden" id="watchMusicFavBtn" type="button" title="Lưu vào danh sách Thích bên Music">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.2-9C1.4 8 3.6 4.8 7 4.8c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.4 0 5.6 3.2 4.2 6.6-1.8 4.3-9.2 9-9.2 9z"/></svg>
+                  <span>Thích Music</span>
+                </button>
+                <button class="action-pill" id="watchLaterBtn" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+                  <span>Xem sau</span>
+                </button>
+                <button class="action-pill" id="watchAudioPill" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17.5V6.5l10-2v11"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>
+                  <span>Nhạc nền</span>
+                </button>
+                <button class="action-pill" id="watchDspPill" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 15v-6M8 19V5M12 16V8M16 20V4M20 14v-4"/></svg>
+                  <span>Âm thanh EQ</span>
+                </button>
+                <button class="action-pill" id="watchLoopPill" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+                  <span id="watchLoopLabel">Lặp lại</span>
+                </button>
+                <button class="action-pill" id="watchQueuePill" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+                  <span id="watchQueueLabel">Hàng đợi</span>
+                </button>
+                <button class="action-pill" id="shareBtn" type="button">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v7a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                  <span>Chia sẻ</span>
+                </button>
+              </div>
+
+              <details class="watch-desc-box">
+                <summary>Mô tả video</summary>
+                <p id="watchDescription"></p>
+              </details>
+
+              <!-- Mobile Compact Comments Preview Card (YouTube Mobile Native UX) -->
+              <div class="watch-comments-preview hidden" id="watchCommentsPreview" role="button" tabindex="0">
+                <div class="wcp-head">
+                  <span class="wcp-title">Bình luận</span>
+                  <span class="wcp-count" id="watchCommentsPreviewCount"></span>
+                </div>
+                <div class="wcp-body" id="watchCommentsPreviewBody">Đang tải bình luận...</div>
+              </div>
+
+              <!-- Desktop Full Comments Section (YouTube Native UX) -->
+              <section class="watch-comments-section" id="watchCommentsSection">
+                <div class="cmt-header">
+                  <h3 class="cmt-heading">
+                    <span>Bình luận</span>
+                    <span class="cmt-total-badge" id="watchCommentsCount"></span>
+                  </h3>
+                  <div class="cmt-sort-pills" id="watchCommentsSort">
+                    <button type="button" class="cmt-sort-btn active" data-sort="top">Nổi bật nhất</button>
+                    <button type="button" class="cmt-sort-btn" data-sort="new">Mới nhất</button>
+                  </div>
+                </div>
+                <div class="cmt-list" id="watchCommentsList"></div>
+                <div class="cmt-more-wrap hidden" id="watchCommentsMoreWrap">
+                  <button type="button" class="text-btn cmt-more-btn" id="watchCommentsMoreBtn">Xem thêm bình luận</button>
+                </div>
+              </section>
+            </div>
+          </div>
+
+          <aside class="watch-related">
+            <!-- Live Chat Box (Automatically shown for YouTube Livestreams) -->
+            <section class="livechat-box hidden" id="liveChatBox">
+              <div class="livechat-head">
+                <div class="livechat-head-left">
+                  <span class="livechat-dot"></span>
+                  <span class="livechat-title">Trò chuyện trực tiếp</span>
+                </div>
+                <button type="button" class="livechat-toggle-btn" id="liveChatToggleBtn">Ẩn</button>
+              </div>
+              <div class="livechat-body" id="liveChatBody">
+                <div class="livechat-messages" id="liveChatMessages"></div>
+                <button type="button" class="livechat-scroll-btn hidden" id="liveChatScrollBtn">↓ Tin nhắn mới</button>
+              </div>
+            </section>
+
+            <!-- Up Next Queue (YouTube Music-style playback queue) -->
+            <section class="queue-box hidden" id="watchQueueBox">
+              <div class="queue-head">
+                <div class="queue-head-left">
+                  <span class="queue-title">Hàng đợi phát</span>
+                  <span class="queue-count" id="watchQueueCount">0</span>
+                </div>
+                <button type="button" class="text-btn" id="watchQueueClearBtn">Xóa tất cả</button>
+              </div>
+              <div class="queue-list" id="watchQueueList"></div>
+            </section>
+
+            <h3 class="related-heading">Tiếp theo</h3>
+            <div class="related-chip-bar hidden" id="relatedChipBar" role="tablist" aria-label="Lọc video tiếp theo"></div>
+            <div class="related-list" id="relatedList"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- YOUTUBE MUSIC HUB VIEW (100% YouTube Music Experience + Hi-Fi DAC + Offline Downloads) -->
+      <section class="view hidden" id="musicView">
+        <div class="music-hero-bar">
+          <div class="music-hero-left">
+            <div class="music-brand-badge">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polygon points="10,8.5 16,12 10,15.5" fill="currentColor" stroke="none"/></svg>
+              <span>N&amp;N Music</span>
+            </div>
+            <div class="music-greeting" id="musicGreeting">Âm nhạc chất lượng cao dành cho bạn</div>
+          </div>
+          <div class="music-hero-actions">
+            <button type="button" class="music-pill-btn" id="musicDacBtn" title="Mở Bộ xử lý DAC Hi-Fi 48kHz">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3.5 14v-4M7.5 18V6M12 20V4M16.5 17V7M20.5 13v-2"/></svg>
+              <span id="musicDacLabel">DAC</span>
+            </button>
+            <button type="button" class="music-pill-btn" id="musicFavToggleBtn" title="Danh sách nhạc đã thích">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20.4s-7.4-4.7-9.2-9C1.4 8 3.6 4.8 7 4.8c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.4 0 5.6 3.2 4.2 6.6-1.8 4.3-9.2 9-9.2 9z"/></svg>
+              <span id="musicFavBadge">Thích (0)</span>
+            </button>
+            <button type="button" class="music-pill-btn hidden" id="musicOfflineToggleBtn" title="Nhạc đã tải xuống nghe Offline">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8.2v6.4m0 0-2.6-2.6m2.6 2.6 2.6-2.6"/></svg>
+              <span id="musicOfflineBadge">Đã tải (0)</span>
+            </button>
+            <button type="button" class="music-pill-btn icon-only" id="musicRefreshBtn" title="Làm mới gợi ý nhạc" aria-label="Làm mới gợi ý nhạc">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19.2 12a7.2 7.2 0 1 1-2.1-5.1L19.5 9"/><path d="M19.5 4.8V9h-4.2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="chips-bar music-mood-chips" id="musicMoodChips">
+          <button class="chip active" data-mood="all">Tất cả</button>
+          <button class="chip" data-mood="relax">Thư giãn</button>
+          <button class="chip" data-mood="focus">Tập trung</button>
+          <button class="chip" data-mood="energize">Năng lượng</button>
+          <button class="chip" data-mood="vpop">V-Pop</button>
+          <button class="chip" data-mood="bolero">Bolero</button>
+          <button class="chip" data-mood="usuk">US-UK</button>
+          <button class="chip" data-mood="lofi">Lofi / Chill</button>
+          <button class="chip" data-mood="workout">Tập luyện</button>
+          <button class="chip" data-mood="sleep">Đi ngủ</button>
+        </div>
+
+        <!-- Inline Playlist / Offline Detail Sub-view -->
+        <div class="music-detail-panel hidden" id="musicDetailPanel"></div>
+
+        <!-- Main YouTube Music Shelves -->
+        <div class="music-home-shelves" id="musicHomeShelves">
+          <div class="music-shelf hidden" id="musicFavShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">DANH SÁCH ĐÃ THẢ TIM</div>
+                <h2 class="music-shelf-title">Nhạc đã thích</h2>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button type="button" class="music-pill-btn active" id="musicFavPlayAllBtn" title="Phát tất cả nhạc yêu thích">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 6.3 18.2 12 8 17.7z"/></svg>
+                  <span>Phát tất cả</span>
+                </button>
+                <button type="button" class="music-pill-btn icon-only" id="musicFavShuffleBtn" title="Trộn bài yêu thích" aria-label="Trộn bài yêu thích">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h4.2l8.6 8h4.2"/><path d="M3.5 16h4.2l2.6-2.4M14 10.2 16.3 8h4.2"/><path d="M18.2 5.8 20.5 8l-2.3 2.2M18.2 13.8l2.3 2.2-2.3 2.2"/></svg>
+                </button>
+                <button type="button" class="music-pill-btn icon-only" id="musicFavCloseBtn" title="Thu gọn" aria-label="Thu gọn">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="music-quick-grid" id="musicFavList"></div>
+          </div>
+
+          <div class="music-shelf hidden" id="musicOfflineShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker" id="musicOfflineMetaKicker">NGHE OFFLINE KHÔNG CẦN INTERNET</div>
+                <h2 class="music-shelf-title">Nhạc đã tải xuống trên máy</h2>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button type="button" class="music-pill-btn active" id="musicPlayAllOfflineBtn" title="Phát tất cả nhạc Offline">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 6.3 18.2 12 8 17.7z"/></svg>
+                  <span>Phát tất cả</span>
+                </button>
+                <button type="button" class="music-pill-btn icon-only" id="musicShuffleOfflineBtn" title="Trộn bài Offline" aria-label="Trộn bài Offline">
+                  <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8h4.2l8.6 8h4.2"/><path d="M3.5 16h4.2l2.6-2.4M14 10.2 16.3 8h4.2"/><path d="M18.2 5.8 20.5 8l-2.3 2.2M18.2 13.8l2.3 2.2-2.3 2.2"/></svg>
+                </button>
+                <button type="button" class="music-pill-btn icon-only" id="musicOfflineCloseBtn" title="Thu gọn" aria-label="Thu gọn">
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="music-offline-list" id="musicOfflineList"></div>
+          </div>
+
+          <div class="music-shelf" id="musicGenresShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">KHÁM PHÁ THEO PHONG CÁCH ÂM NHẠC</div>
+                <h2 class="music-shelf-title">Thể loại nhạc</h2>
+              </div>
+            </div>
+            <div class="music-genres-grid" id="musicGenresGrid"></div>
+          </div>
+
+          <div class="music-shelf" id="musicQuickPicksShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">BẮT ĐẦU ĐÀI PHÁT TỪ MỘT BÀI HÁT</div>
+                <h2 class="music-shelf-title">Nghe nhanh</h2>
+              </div>
+              <button type="button" class="text-btn" id="musicPlayQuickPicksBtn">Phát tất cả</button>
+            </div>
+            <div class="music-quick-grid" id="musicQuickGrid"></div>
+          </div>
+
+          <div class="music-shelf" id="musicPlaylistsShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">GỢI Ý THÔNG MINH THEO SỞ THÍCH &amp; KHUNG GIỜ</div>
+                <h2 class="music-shelf-title">Danh sách phát dành cho bạn</h2>
+              </div>
+            </div>
+            <div class="music-playlists-row" id="musicPlaylistsRow"></div>
+          </div>
+
+          <div class="music-shelf hidden" id="musicMixsetsShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">ALBUM • LIÊN KHÚC • MIXSET • TỔNG HỢP (MỚI &amp; HOT NHẤT)</div>
+                <h2 class="music-shelf-title">Album, Liên khúc &amp; Mixset</h2>
+              </div>
+              <button type="button" class="text-btn" id="musicPlayMixsetsBtn">Phát tất cả</button>
+            </div>
+            <div class="music-quick-grid" id="musicMixsetsGrid"></div>
+          </div>
+
+          <div class="music-shelf" id="musicChartsShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker" id="musicChartsKicker">BẢNG XẾP HẠNG ÂM NHẠC • TOP 30</div>
+                <h2 class="music-shelf-title" id="musicChartsTitle">Thịnh hành &amp; Nghe nhiều nhất</h2>
+              </div>
+              <button type="button" class="text-btn" id="musicPlayChartsBtn">Phát BXH</button>
+            </div>
+            <div class="music-chart-periods" id="musicChartPeriodTabs" role="tablist" aria-label="Kỳ bảng xếp hạng">
+              <button type="button" class="chip active" data-chart-period="trending" role="tab" aria-selected="true">Thịnh hành</button>
+              <button type="button" class="chip" data-chart-period="week" role="tab" aria-selected="false">BXH Tuần</button>
+              <button type="button" class="chip" data-chart-period="month" role="tab" aria-selected="false">BXH Tháng</button>
+              <button type="button" class="chip" data-chart-period="year" role="tab" aria-selected="false">BXH Năm</button>
+            </div>
+            <div class="music-charts-grid" id="musicChartsGrid"></div>
+            <div id="musicChartsSentinel" class="muted" style="text-align:center;padding:14px 0;font-size:13px;"></div>
+          </div>
+
+          <div class="music-shelf" id="musicArtistsShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">NGHỆ SĨ NỔI BẬT &amp; GU NGHE CỦA BẠN</div>
+                <h2 class="music-shelf-title">Ca sĩ</h2>
+              </div>
+            </div>
+            <div class="music-artists-row" id="musicArtistsRow"></div>
+          </div>
+
+          <div class="music-shelf" id="musicSubsShelf">
+            <div class="music-shelf-head">
+              <div>
+                <div class="music-shelf-kicker">KÊNH ÂM NHẠC BẠN ĐÃ ĐĂNG KÝ</div>
+                <h2 class="music-shelf-title">Kênh đăng ký</h2>
+              </div>
+              <button type="button" class="text-btn" id="musicSubsManageBtn">Quản lý kênh</button>
+            </div>
+            <div class="music-subs-row" id="musicSubsRow"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SUBSCRIPTIONS VIEW (Accessible from Bạn tab) -->
+      <section class="view hidden" id="subsView">
+        <div class="section-head">
+          <h2>Kênh đăng ký</h2>
+          <p class="muted" id="subsSyncHint">Đăng nhập để đồng bộ kênh đã lưu trên mọi thiết bị</p>
+        </div>
+        <div class="subs-grid" id="subsGrid"></div>
+      </section>
+
+      <!-- YOU / LIBRARY VIEW (100% YouTube "Bạn" Tab Experience) -->
+      <section class="view hidden" id="libraryView">
+        <div class="you-profile-card" id="youProfileCard"></div>
+        <div class="you-api-banner hidden" id="youApiBanner"></div>
+        <div class="chips-bar library-tabs" id="libraryTabs">
+          <button class="chip active" data-lib="overview">Tổng quan</button>
+          <button class="chip" data-lib="history">Lịch sử đã xem</button>
+          <button class="chip" data-lib="musicHistory">Lịch sử nghe</button>
+          <button class="chip" data-lib="favorites">Video đã thích</button>
+          <button class="chip" data-lib="playlists">Danh sách phát</button>
+          <button class="chip" data-lib="watchLater">Xem sau</button>
+          <button class="chip" data-lib="subs">Kênh đăng ký</button>
+        </div>
+        <div id="youOverviewContainer"></div>
+        <div class="library-toolbar hidden" id="libraryToolbar">
+          <div class="history-tools-group hidden" id="historyToolsGroup">
+            <input type="search" id="historySearchInput" class="history-search-input" placeholder="Tìm trong nhật ký xem..." autocomplete="off" />
+          </div>
+          <button class="text-btn danger" id="clearLibBtn">Xóa danh sách hiện tại</button>
+        </div>
+        <div class="video-grid hidden" id="libraryGrid"></div>
+      </section>
+    </main>
+
+    <!-- Persistent Mini Player -->
+    <div class="mini-player hidden" id="miniPlayer">
+      <div class="mini-player-info" id="miniExpandBtn">
+        <img id="miniThumb" src="" alt="" class="mini-thumb" />
+        <div class="mini-text">
+          <div class="mini-title" id="miniTitle"></div>
+          <div class="mini-channel" id="miniChannel"></div>
+        </div>
+      </div>
+      <div class="mini-controls">
+        <button class="icon-btn" id="miniPlayPauseBtn" aria-label="Phát / Tạm dừng">
+          <svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor"><polygon points="7,5 19,12 7,19"/></svg>
+        </button>
+        <button class="icon-btn" id="miniNextBtn" aria-label="Bài tiếp">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="6,6 14,12 6,18" fill="currentColor" stroke="none"/><path d="M18 6v12"/></svg>
+        </button>
+        <button class="icon-btn" id="miniCloseBtn" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Mobile Bottom Navigation Bar -->
+    <nav class="bottom-nav" id="bottomNav">
+      <button class="bnav-item active" data-tab="home">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 10.8L12 4l8.5 6.8V19a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/><path d="M12 21v-5.5"/></svg>
+        <span>Trang chủ</span>
+      </button>
+      <button class="bnav-item" data-tab="shorts">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6.2" y="3" width="11.6" height="18" rx="3.4"/><polygon points="10.4,9.2 15.2,12 10.4,14.8" fill="currentColor" stroke="none"/></svg>
+        <span>Shorts</span>
+      </button>
+      <button class="bnav-mic-wrap" id="mobileVoiceFab" aria-label="Nhấn giữ để nói">
+        <div class="gold-mic-fab">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="#111216" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="9.2" y="3" width="5.6" height="10" rx="2.8"/><path d="M6.2 11.2a5.8 5.8 0 0 0 11.6 0M12 17v4M9.2 21h5.6"/></svg>
+        </div>
+      </button>
+      <button class="bnav-item" data-tab="music">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.8"/><circle cx="12" cy="12" r="2.6"/><path d="M12 6.5v2.9"/></svg>
+        <span>Music</span>
+      </button>
+      <button class="bnav-item" data-tab="library">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="9.6" r="2.7"/><path d="M7.4 17.8c1.1-2.1 2.7-3.1 4.6-3.1s3.5 1 4.6 3.1"/></svg>
+        <span>Bạn</span>
+      </button>
+    </nav>
+
+    <!-- Voice Search HUD -->
+    <div class="voice-hud hidden" id="voiceHud">
+      <span class="voice-dot"></span>
+      <span id="voiceHudText">Đang nói...</span>
+      <button class="voice-stop-btn" id="voiceStopBtn">Xong</button>
+    </div>
+
+    <!-- YouTube Music Full-Screen Player Sheet (Song/Video Toggle + Up Next + Lyrics + Hi-Fi DAC + Offline) -->
+    <div class="ym-player-sheet hidden" id="ymPlayerSheet" role="dialog" aria-label="Trình phát N&N Music">
+      <div class="ym-ambient-bg" id="ymAmbientBg"></div>
+      <div class="ym-sheet-inner">
+        <div class="ym-top-bar">
+          <button type="button" class="po-icon-btn" id="ymCollapseBtn" title="Thu nhỏ trình phát nhạc" aria-label="Thu nhỏ">
+            <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5L12 15l5.5-5.5"/></svg>
+          </button>
+          <div class="ym-mode-switch" role="tablist">
+            <button type="button" class="ym-mode-btn active" id="ymModeSongBtn">Bài hát</button>
+            <button type="button" class="ym-mode-btn" id="ymModeVideoBtn">Video</button>
+          </div>
+          <div class="ym-top-actions">
+            <button type="button" class="po-icon-btn" id="ymCastBtn" title="Truyền phát lên TV / AirPlay" aria-label="Truyền phát">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M2 16.1A5 5 0 0 1 5.9 20M2 12.05A9 9 0 0 1 9.95 20M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6"/><line x1="2" y1="20" x2="2.01" y2="20"/></svg>
+            </button>
+            <button type="button" class="po-icon-btn ym-like-top-btn" id="ymLikeBtn" title="Thích bài hát" aria-label="Thích">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20.4s-7.4-4.7-9.2-9C1.4 8 3.6 4.8 7 4.8c2 0 3.7 1.1 5 2.8 1.3-1.7 3-2.8 5-2.8 3.4 0 5.6 3.2 4.2 6.6-1.8 4.3-9.2 9-9.2 9z"/></svg>
+            </button>
+            <button type="button" class="po-icon-btn" id="ymDacBtn" title="Bộ xử lý DAC &amp; Chất lượng âm thanh" aria-label="DAC & Chất lượng">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 15v-6M8 19V5M12 16V8M16 20V4M20 14v-4"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="ym-body-grid">
+          <div class="ym-stage-col">
+            <div class="ym-art-wrap">
+              <img id="ymCoverArt" class="ym-cover-art" src="" alt="" />
+              <div class="ym-quality-pill" id="ymQualityBadge">AAC Hi-Fi • DAC 48kHz</div>
+            </div>
+
+            <div class="ym-track-meta">
+              <div class="ym-track-titles">
+                <h2 class="ym-track-title" id="ymTrackTitle">Chưa chọn bài hát</h2>
+                <div class="ym-track-artist" id="ymTrackArtist">N&amp;N Music</div>
+              </div>
+              <div class="ym-track-quick-btns">
+                <button type="button" class="ym-circle-mini hidden" id="ymDownloadBtn" title="Tải xuống nghe Offline chất lượng cao" aria-label="Tải xuống Offline">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8.2v6.4m0 0-2.6-2.6m2.6 2.6 2.6-2.6"/></svg>
+                </button>
+                <button type="button" class="ym-circle-mini hidden" id="ymSaveFileBtn" title="Xuất file nhạc .m4a về máy" aria-label="Xuất file .m4a">
+                  <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 17.5h12"/><path d="M12 5v9.5m0 0-3-3m3 3 3-3"/></svg>
+                </button>
+              </div>
+            </div>
+
+            <div class="ym-progress-section">
+              <input type="range" id="ymSeekRange" class="ym-seek-range" min="0" max="1000" value="0" aria-label="Tua nhạc" />
+              <div class="ym-time-row">
+                <span id="ymTimeCur">0:00</span>
+                <span id="ymTimeDur">0:00</span>
+              </div>
+            </div>
+
+            <div class="ym-controls-row">
+              <button type="button" class="ym-ctrl-btn" id="ymShuffleBtn" title="Trộn bài" aria-label="Trộn bài">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8h4.2l8.6 8h4.2"/><path d="M3.5 16h4.2l2.6-2.4M14 10.2 16.3 8h4.2"/><path d="M18.2 5.8 20.5 8l-2.3 2.2M18.2 13.8l2.3 2.2-2.3 2.2"/></svg>
+              </button>
+              <button type="button" class="ym-ctrl-btn" id="ymPrevBtn" title="Bài trước" aria-label="Bài trước">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.5v11"/><path d="M17.5 6.8 10 12l7.5 5.2z" fill="currentColor" stroke="none"/></svg>
+              </button>
+              <button type="button" class="ym-play-btn" id="ymPlayPauseBtn" title="Phát / Tạm dừng" aria-label="Phát hoặc tạm dừng">
+                <svg viewBox="0 0 24 24" width="28" height="28" fill="currentColor"><polygon points="7.5,5.5 19,12 7.5,18.5"/></svg>
+              </button>
+              <button type="button" class="ym-ctrl-btn" id="ymNextBtn" title="Bài tiếp theo" aria-label="Bài tiếp theo">
+                <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 6.8 14 12l-7.5 5.2z" fill="currentColor" stroke="none"/><path d="M17.5 6.5v11"/></svg>
+              </button>
+              <button type="button" class="ym-ctrl-btn" id="ymLoopBtn" title="Lặp lại" aria-label="Lặp lại">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 11.5A6.5 6.5 0 0 1 11 5h6.5"/><path d="M15.3 2.8 17.5 5l-2.2 2.2"/><path d="M19.5 12.5A6.5 6.5 0 0 1 13 19H6.5"/><path d="M8.7 16.8 6.5 19l2.2 2.2"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="ym-side-col">
+            <div class="ym-side-tabs" id="ymSideTabs">
+              <button type="button" class="ym-side-tab active" data-ymtab="upnext">TIẾP THEO</button>
+              <button type="button" class="ym-side-tab" data-ymtab="lyrics">LỜI BÀI HÁT</button>
+              <button type="button" class="ym-side-tab" data-ymtab="related">LIÊN QUAN</button>
+            </div>
+            <div class="ym-side-panel" id="ymSidePanel"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bottom Sheet (Mobile) / Modal (Desktop) -->
+    <div class="modal-backdrop hidden" id="modalBackdrop">
+      <div class="modal-card" id="modalCard">
+        <div class="sheet-handle"></div>
+        <div class="modal-head">
+          <h3 id="modalTitle"></h3>
+          <button class="icon-btn" id="modalCloseBtn" aria-label="Đóng"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+        </div>
+        <div class="modal-body" id="modalBody"></div>
+      </div>
+    </div>
+
+    <!-- Comments Drawer (Shorts on Desktop/Mobile + Watch on Mobile) -->
+    <div class="comments-drawer-backdrop hidden" id="commentsDrawerBackdrop">
+      <div class="comments-drawer" id="commentsDrawer" role="dialog" aria-modal="true" aria-label="Bình luận">
+        <div class="sheet-handle"></div>
+        <div class="comments-drawer-head">
+          <div class="comments-drawer-title-wrap">
+            <h3>Bình luận</h3>
+            <span class="cmt-total-badge" id="drawerCommentsCount"></span>
+          </div>
+          <div class="comments-drawer-head-right">
+            <div class="cmt-sort-pills compact" id="drawerCommentsSort">
+              <button type="button" class="cmt-sort-btn active" data-sort="top">Nổi bật</button>
+              <button type="button" class="cmt-sort-btn" data-sort="new">Mới nhất</button>
+            </div>
+            <button type="button" class="icon-btn" id="commentsDrawerCloseBtn" aria-label="Đóng bình luận"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>
+          </div>
+        </div>
+        <div class="comments-drawer-body" id="drawerCommentsBody">
+          <div class="cmt-list" id="drawerCommentsList"></div>
+          <div class="cmt-more-wrap hidden" id="drawerCommentsMoreWrap">
+            <button type="button" class="text-btn cmt-more-btn" id="drawerCommentsMoreBtn">Xem thêm bình luận</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Seamless In-App Web Ecosystem Overlay (iOS Standalone / Mobile) -->
+  <div id="nnWebAppOverlay" class="nn-web-overlay hidden" role="dialog" aria-label="N&amp;N Web">
+    <div class="nn-web-loading" id="nnWebLoading">
+      <img src="/icons/icon-96.webp?v=1" width="48" height="48" loading="lazy" decoding="async" alt="N&amp;N" class="nn-web-loading-icon" />
+      <span>Đang mở N&amp;N Web...</span>
+      <button type="button" class="nn-web-cancel-btn" id="nnWebCancelBtn">Quay lại N&amp;N</button>
+    </div>
+    <iframe
+      id="nnWebAppFrame"
+      class="nn-web-frame"
+      title="N&amp;N Web"
+      allow="clipboard-read; clipboard-write; fullscreen; autoplay"
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+  </div>
+
+  <!-- Seamless In-App Cloud Ecosystem Overlay (iOS Standalone / Mobile) -->
+  <div id="nnCloudAppOverlay" class="nn-web-overlay hidden" role="dialog" aria-label="N&amp;N Cloud">
+    <div class="nn-cloud-topbar">
+      <button type="button" class="nn-cloud-back-btn" id="nnCloudBackBtn" aria-label="Quay lại N&amp;N">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+        <img src="/icons/icon-96.webp?v=1" width="20" height="20" loading="lazy" decoding="async" alt="N&amp;N" />
+        <span>N&amp;N</span>
+      </button>
+      <div class="nn-cloud-title">
+        <span class="nn-cloud-dot"></span>
+        <span>N&amp;N Cloud</span>
+      </div>
+      <button type="button" class="nn-cloud-reload-btn" id="nnCloudReloadBtn" title="Tải lại Cloud" aria-label="Tải lại Cloud">
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+      </button>
+    </div>
+    <div class="nn-web-loading" id="nnCloudLoading">
+      <img src="/icons/icon-96.webp?v=1" width="48" height="48" loading="lazy" decoding="async" alt="N&amp;N Cloud" class="nn-web-loading-icon" />
+      <span>Đang mở N&amp;N Cloud...</span>
+      <button type="button" class="nn-web-cancel-btn" id="nnCloudCancelBtn">Quay lại N&amp;N</button>
+    </div>
+    <iframe
+      id="nnCloudAppFrame"
+      class="nn-web-frame"
+      title="N&amp;N Cloud"
+      allow="clipboard-read; clipboard-write; fullscreen; camera; microphone"
+      referrerpolicy="strict-origin-when-cross-origin"
+    ></iframe>
+  </div>
+
+  <!-- Toast Notification (placed outside #app so Access Gate toasts remain visible!) -->
+  <div class="toast hidden" id="toast"></div>
+
+  <script>(function(){var v="20261230j",M="https://cobiint.github.io/nn-media-edge",k="nn_access_pass_v1",l="nn_access_pending_email_v1",g=!1,I=!1,p=window.AbortController?new AbortController:null;function T(e){try{if(navigator.serviceWorker&&navigator.serviceWorker.getRegistrations&&navigator.serviceWorker.getRegistrations().then(function(t){t.forEach(function(a){try{a.unregister()}catch{}})}).catch(function(){}),window.caches&&caches.keys){caches.keys().then(function(t){return Promise.all(t.map(function(a){return caches.delete(a)}))}).finally(function(){e&&location.reload()});return}}catch{}e&&location.reload()}function _(e){if(!window.__nnBootOk){var o=typeof navigator!=="undefined"&&navigator.onLine===!1;var m=String(e||"");if(!o&&m!=="Timeout"){try{var t=Number(sessionStorage.getItem("nn_boot_recover_ts")||"0");if(!t||Date.now()-t>3e4){sessionStorage.setItem("nn_boot_recover_ts",String(Date.now())),T(!0);return}}catch{}}if(!o&&!localStorage.getItem(k)){document.documentElement.classList.remove("nn-has-pass");var a=document.getElementById("accessGate");a&&a.classList.remove("hidden")}if(!document.getElementById("nnBootRecoverBanner")){var n=document.createElement("div");n.id="nnBootRecoverBanner",n.style.cssText="position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:999999;background:#181b22;color:#f5f6f8;border:1px solid rgba(255,255,255,.16);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:12px;font-family:system-ui,sans-serif;font-size:13px;box-shadow:0 12px 32px rgba(0,0,0,.55);max-width:92vw;",n.innerHTML="<span>"+(o?"\u0110ang \u1EDF ch\u1EBF \u0111\u1ED9 Ngo\u1EA1i tuy\u1EBFn":"\u0110ang \u0111\u1ED3ng b\u1ED9 phi\xEAn b\u1EA3n m\u1EDBi"+(m&&m!=="Timeout"?" ("+m.slice(0,60)+")":""))+'.</span><button type="button" id="nnBootRetryBtn" style="background:#f1f5f9;color:#09090b;border:0;border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer;white-space:nowrap;">T\u1EA3i l\u1EA1i</button>',document.body.appendChild(n);var h=document.getElementById("nnBootRetryBtn");h&&(h.onclick=function(){o?location.reload():T(!0)})}}}function A(){if(I||g)return;I=!0;var B=window.__NN_EDGE_CDN_BASE||"";[B+"/styles.min.css?v="+v,B+"/app.min.js?v="+v].forEach(function(e){var t=document.createElement("link");t.rel="prefetch",t.href=e,document.head.appendChild(t)})}function S(){if(g)return;if(g=!0,window.__nnBootOk=!1,p)try{p.abort()}catch{}var B=window.__NN_EDGE_CDN_BASE||"";var e=document.createElement("link");e.rel="stylesheet",e.href=B+"/styles.min.css?v="+v;var t=!1;function loadJs(base,didFb){var n=document.createElement("script");n.src=base+"/app.min.js?v="+v,n.defer=!0,n.onerror=function(){if(!didFb&&base!==M){loadJs(M,!0);return}_("Kh\xF4ng t\u1EA3i \u0111\u01B0\u1EE3c \u1EE9ng d\u1EE5ng")},document.body.appendChild(n)}function a(){if(!t){t=!0;loadJs(B,!1)}}e.onload=a,e.onerror=function(){if(B!==M){var e2=document.createElement("link");e2.rel="stylesheet",e2.href=M+"/styles.min.css?v="+v,e2.onload=a,e2.onerror=a,document.head.appendChild(e2)}else a()},document.head.appendChild(e),setTimeout(a,350),setTimeout(function(){window.__nnBootOk||_("Timeout")},9500)}if(window.__nnLoadFullApp=S,window.addEventListener("error",function(e){g&&!window.__nnBootOk&&_(e&&e.message?e.message:"Script error")}),window.__nnEagerBoot){S();return}window.__nnBootOk=!0;var i=function(e){return document.getElementById(e)},s=i("accessGateForm"),f=i("accessEmailInput"),G=i("accessNoteInput"),o=i("accessGateError"),u=i("accessSubmitBtn"),m=i("accessPendingBox"),y=i("accessPendingEmail"),N=i("accessPendingMsg"),c=i("accessRecheckBtn"),V=i("accessChangeEmailBtn"),E=i("accessGoogleVerifyBox"),P=i("accessVerifyEmail"),b=i("accessVerifyWarn"),R=i("accessVerifyGoogleBtn"),O=i("accessVerifyChangeEmailBtn"),w=i("toast"),D=null,d=p?{signal:p.signal}:!1;function C(e,t){w&&(w.textContent=e,w.classList.remove("hidden"),clearTimeout(D),D=setTimeout(function(){w.classList.add("hidden")},t||3200))}function x(e,t){o&&o.classList.add("hidden"),E&&E.classList.add("hidden"),e?(s&&s.classList.add("hidden"),m&&m.classList.remove("hidden"),y&&(y.textContent=e),N&&t&&(N.textContent=t)):(m&&m.classList.add("hidden"),s&&s.classList.remove("hidden"))}function M2(e,t,a){s&&s.classList.add("hidden"),m&&m.classList.add("hidden"),o&&o.classList.add("hidden"),E&&E.classList.remove("hidden"),P&&(P.textContent=e),b&&(t>0?(b.textContent="T\xE0i kho\u1EA3n Google kh\xF4ng kh\u1EDBp! Sai l\u1EA7n "+t+"/"+a+".",b.classList.remove("hidden")):b.classList.add("hidden"))}async function K(e,t,a){var n=String(e||"").trim().toLowerCase();if(!n||!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(n)){o&&(o.textContent="Vui l\xF2ng nh\u1EADp \u0111\u1ECBa ch\u1EC9 Email h\u1EE3p l\u1EC7 (v\xED d\u1EE5: tenban@gmail.com).",o.classList.remove("hidden"));return}o&&o.classList.add("hidden"),u&&(u.disabled=!0,u.textContent="\u0110ang ki\u1EC3m tra..."),c&&(c.disabled=!0,c.textContent="\u0110ang ki\u1EC3m tra...");try{var h=await fetch("/api/access/request",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({email:n,note:t||"",checkOnly:!!a})}),r=await h.json();if(!h.ok)throw new Error(r.error||"Kh\xF4ng th\u1EC3 ki\u1EC3m tra Email");if(r.status==="approved"&&r.authorized){if(r.passToken)try{localStorage.setItem(k,r.passToken),localStorage.removeItem(l)}catch{}if(r.offlineCert)try{localStorage.setItem("nn_offline_cert_v2",r.offlineCert)}catch{}r.googleVerified?(document.documentElement.classList.add("nn-has-pass"),S()):M2(r.email||n,Number(r.mismatchAttempts||0),Number(r.maxAttempts||3));return}try{localStorage.setItem(l,n)}catch{}x(n,r.message||""),a?C("Qu\u1EA3n tr\u1ECB vi\xEAn ch\u01B0a ph\xEA duy\u1EC7t email n\xE0y. Vui l\xF2ng th\u1EED l\u1EA1i sau \xEDt ph\xFAt.",3200):r.wasBlocked?C("\u0110\xE3 g\u1EEDi y\xEAu c\u1EA7u M\u1EDE KH\xD3A L\u1EA0I t\xE0i kho\u1EA3n t\u1EDBi qu\u1EA3n tr\u1ECB vi\xEAn!",3600):r.emailSent&&C("\u0110\xE3 g\u1EEDi y\xEAu c\u1EA7u c\u1EA5p quy\u1EC1n t\u1EDBi h\u1ED9p th\u01B0 qu\u1EA3n tr\u1ECB vi\xEAn!",3400)}catch(L){o&&(o.textContent=L&&L.message||"L\u1ED7i k\u1EBFt n\u1ED1i m\xE1y ch\u1EE7",o.classList.remove("hidden"))}finally{u&&(u.disabled=!1,u.textContent="Ti\u1EBFp t\u1EE5c"),c&&(c.disabled=!1,c.textContent="Ki\u1EC3m tra l\u1EA1i")}}f&&f.addEventListener("focus",A,d),s&&(s.addEventListener("pointerdown",A,d),s.addEventListener("submit",function(e){e.preventDefault(),K(f?f.value:"",G?G.value:"",!1)},d)),c&&c.addEventListener("click",function(){var e="";try{e=localStorage.getItem(l)||""}catch{}K(y&&y.textContent||e,"",!0)},d),V&&V.addEventListener("click",function(){try{localStorage.removeItem(l)}catch{}x("","")},d),R&&R.addEventListener("click",function(){var e="";try{e=localStorage.getItem(k)||""}catch{}location.href=e?"/api/auth/google?pass="+encodeURIComponent(e):"/api/auth/google"},d),O&&O.addEventListener("click",function(){try{localStorage.removeItem(k),localStorage.removeItem("nn_offline_cert_v2"),localStorage.removeItem(l)}catch{}fetch("/api/auth/logout?clear_pass=1",{method:"POST"}).catch(function(){}),x("","")},d);var B="";try{B=localStorage.getItem(l)||""}catch{}B&&(f&&(f.value=B),x(B,""))})();</script>
+</body>
+</html>
