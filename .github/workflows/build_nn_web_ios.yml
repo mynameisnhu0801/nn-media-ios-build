@@ -8,16 +8,9 @@ on:
       - ".github/workflows/build_nn_web_ios.yml"
   workflow_dispatch:
 
-concurrency:
-  group: ios-ipa-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   build-ios-ipa:
-    runs-on: macos-15-intel
-    env:
-      HOMEBREW_NO_AUTO_UPDATE: "1"
-      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    runs-on: macos-15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -41,7 +34,6 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
-            -jobs $(sysctl -n hw.ncpu) \
             build
 
       - name: Package NN-Web.ipa
@@ -53,9 +45,39 @@ jobs:
           zip -qry NN-Web.ipa Payload
           ls -lh NN-Web.ipa
 
+      - name: Build unsigned NNWebCarPlay.app (Release, iphoneos)
+        working-directory: NN-Browser/ios
+        run: |
+          xcodebuild \
+            -project NNWeb.xcodeproj \
+            -scheme NNWebCarPlay \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-carplay \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package NN-CarPlay.ipa
+        working-directory: NN-Browser/ios
+        run: |
+          mkdir -p dist-carplay/Payload
+          cp -R build-carplay/Build/Products/Release-iphoneos/NNCarPlay.app dist-carplay/Payload/
+          cd dist-carplay
+          zip -qry NN-CarPlay.ipa Payload
+          ls -lh NN-CarPlay.ipa
+
       - name: Upload NN-Web.ipa artifact
         uses: actions/upload-artifact@v4
         with:
           name: NN-Web-iOS-IPA
           path: NN-Browser/ios/dist/NN-Web.ipa
+          retention-days: 30
+
+      - name: Upload NN-CarPlay.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NN-CarPlay-iOS-IPA
+          path: NN-Browser/ios/dist-carplay/NN-CarPlay.ipa
           retention-days: 30
