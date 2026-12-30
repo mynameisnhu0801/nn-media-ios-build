@@ -9,10 +9,33 @@ import MediaPlayer
 import Photos
 import Speech
 
+/// Breaks WKUserContentController's strong retain cycle on script message handlers.
+private final class NNWeakScriptMessageHandler: NSObject, WKScriptMessageHandler {
+    private weak var delegate: WKScriptMessageHandler?
+
+    init(delegate: WKScriptMessageHandler) {
+        self.delegate = delegate
+        super.init()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        delegate?.userContentController(userContentController, didReceive: message)
+    }
+}
+
 /// N&N Web Native iOS Browser (UI/UX Pro Max — Obsidian Emerald Glass).
 /// Real WebKit Engine + iOS 17+ Per-WebView WARP Proxy + Apple Native WKContentRuleList AdBlock +
 /// Full Cốc Cốc Feature Parity (Default Search, Video PiP, Media Sniffer, Dark Web, Smart Tab Manager).
 final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, UITextFieldDelegate, ASWebAuthenticationPresentationContextProviding {
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+        netMonitor.cancel()
+        nativeVideoView?.stop()
+        mediaWebView?.configuration.userContentController.removeAllScriptMessageHandlers()
+        for tab in tabs {
+            tab.webView.configuration.userContentController.removeAllScriptMessageHandlers()
+        }
+    }
     private let sysBase = "https://sys.id.vn"
     private let cloudBase = "https://sys.id.vn/cloud"
     private let store = BrowserStore()
@@ -43,6 +66,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var isEdgePanelOpen = false
     private var ecoButtons: [UIButton] = []
     private let workspaceHost = UIView()
+    private var nativeVideoView: NNNativeVideoPlayerView?
+    private var nativeVideoVisualRequested: Bool = false
     private var mediaWebView: WKWebView!
     private var cloudWebView: WKWebView!
     private weak var authWebView: WKWebView?
@@ -402,6 +427,106 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         return nil
     }
 
+    private func setMediaWebViewTransparent(_ transparent: Bool) {
+        let darkBg = UIColor(red: 0.031, green: 0.039, blue: 0.059, alpha: 1)
+        let targetBg: UIColor = (transparent && activeWorkspace == .media) ? .clear : darkBg
+        mediaWebView?.isOpaque = false
+        mediaWebView?.backgroundColor = targetBg
+        mediaWebView?.scrollView.backgroundColor = targetBg
+    }
+
+    private func isAllowedNativeVideoUrl(_ raw: String) -> Bool {
+        return NNNativeVideoPlayerView.isAllowedUrl(raw)
+    }
+
+    private func escapeJsonForJsEval(_ raw: String) -> String {
+        return raw
+            .replacingOccurrences(of: "\u{2028}", with: "\\u2028")
+            .replacingOccurrences(of: "\u{2029}", with: "\\u2029")
+    }
+
+    private func handleNativeVideoMessage(_ dict: [String: Any]) {
+        let action = (dict["action"] as? String) ?? ""
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, let nv = self.nativeVideoView else { return }
+            switch action {
+            case "load":
+                let vid = (dict["videoId"] as? String) ?? ""
+                let url = (dict["url"] as? String) ?? ""
+                let startSec = (dict["startSec"] as? Double) ?? Double((dict["startSec"] as? Int) ?? 0)
+                let autoPlay = (dict["autoPlay"] as? Bool) ?? true
+                let rate = Float((dict["rate"] as? Double) ?? 1.0)
+                let maxH = (dict["maxHeight"] as? Int) ?? Int((dict["maxHeight"] as? Double) ?? 0)
+                let muted = (dict["muted"] as? Bool) ?? false
+                let vol = Float((dict["volume"] as? Double) ?? 1.0)
+                let r = dict["rect"] as? [String: Any]
+                let rectVis = (r?["visible"] as? Bool) ?? true
+                let showNow = rectVis && self.activeWorkspace == .media
+                self.nativeVideoVisualRequested = rectVis
+                nv.load(
+                    videoId: vid,
+                    urlString: url,
+                    startSec: startSec,
+                    autoPlay: autoPlay,
+                    rate: rate,
+                    maxHeight: maxH,
+                    muted: muted,
+                    volume: vol,
+                    initiallyVisible: showNow
+                )
+                if let r = r, nv.isActive {
+                    let rx = CGFloat((r["x"] as? Double) ?? 0)
+                    let ry = CGFloat((r["y"] as? Double) ?? 0)
+                    let rw = CGFloat((r["w"] as? Double) ?? 0)
+                    let rh = CGFloat((r["h"] as? Double) ?? 0)
+                    let rad = CGFloat((r["radius"] as? Double) ?? 0)
+                    let fill = (r["fill"] as? Bool) ?? false
+                    nv.setRect(x: rx, y: ry, width: rw, height: rh, cornerRadius: rad, fill: fill, visible: showNow)
+                }
+                self.setMediaWebViewTransparent(showNow && nv.isVideoActive)
+            case "play":
+                nv.play()
+            case "pause":
+                nv.pause()
+            case "seek":
+                let pos = (dict["position"] as? Double) ?? Double((dict["position"] as? Int) ?? 0)
+                nv.seek(to: pos)
+            case "setRate":
+                let rate = Float((dict["rate"] as? Double) ?? 1.0)
+                nv.setRate(rate)
+            case "setVolume":
+                let vol = Float((dict["volume"] as? Double) ?? 1.0)
+                let muted = (dict["muted"] as? Bool) ?? false
+                nv.setVolume(vol, muted: muted)
+            case "setMaxHeight":
+                let maxH = (dict["maxHeight"] as? Int) ?? Int((dict["maxHeight"] as? Double) ?? 0)
+                nv.setMaxHeight(maxH)
+            case "setRect":
+                let rx = CGFloat((dict["x"] as? Double) ?? 0)
+                let ry = CGFloat((dict["y"] as? Double) ?? 0)
+                let rw = CGFloat((dict["w"] as? Double) ?? 0)
+                let rh = CGFloat((dict["h"] as? Double) ?? 0)
+                let rad = CGFloat((dict["radius"] as? Double) ?? 0)
+                let fill = (dict["fill"] as? Bool) ?? false
+                let vis = (dict["visible"] as? Bool) ?? true
+                self.nativeVideoVisualRequested = vis
+                nv.setRect(x: rx, y: ry, width: rw, height: rh, cornerRadius: rad, fill: fill, visible: vis && self.activeWorkspace == .media)
+                self.setMediaWebViewTransparent(vis && nv.isVideoActive)
+            case "setVisible":
+                let vis = (dict["visible"] as? Bool) ?? false
+                self.nativeVideoVisualRequested = vis
+                nv.setVisualVisible(vis && self.activeWorkspace == .media)
+                self.setMediaWebViewTransparent(vis && nv.isVideoActive)
+            case "stop":
+                self.nativeVideoVisualRequested = false
+                nv.stop()
+                self.setMediaWebViewTransparent(false)
+            default:
+                break
+            }
+        }
+    }
+
     private func handleNativePlayerControl(_ dict: [String: Any]) {
         let action = (dict["action"] as? String) ?? ""
         DispatchQueue.main.async { [weak self] in
@@ -498,6 +623,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if NNNativeAudioEngine.shared.isActive {
             mediaWebView?.evaluateJavaScript("window.__nnFinalizeVideoTeardownForLock&&window.__nnFinalizeVideoTeardownForLock();")
             NNNativeAudioEngine.shared.ensureRunningForBackground()
+            return
+        }
+        // v6.6.0 Native Hardware AVPlayer Under-Glass runs natively in background when videoLayer is detached (zero double audio!)
+        if let nv = nativeVideoView, nv.isActive {
+            updateNowPlayingCenter()
             return
         }
         let shouldPlay = currentMediaPlaying || currentMediaWantPlay
@@ -617,6 +747,14 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 NNNativeAudioEngine.shared.resume()
                 return
             }
+            if let nv = self.nativeVideoView, nv.isActive {
+                if self.currentMediaWantPlay || self.currentMediaPlaying {
+                    nv.play()
+                    self.currentMediaPlaying = true
+                    self.updateNowPlayingCenter()
+                }
+                return
+            }
             self.ensurePlaybackAudioSession(force: true)
             if self.bgAudioActive, let p = self.bgAudioPlayer {
                 p.play()
@@ -636,6 +774,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if NNNativeAudioEngine.shared.isActive {
             mediaWebView?.evaluateJavaScript("window.__nnFinalizeVideoTeardownForLock&&window.__nnFinalizeVideoTeardownForLock();")
             NNNativeAudioEngine.shared.ensureRunningForBackground()
+        } else if let nv = nativeVideoView, nv.isActive {
+            nv.detachLayerForBackground()
+            updateNowPlayingCenter()
         } else if bgAudioActive {
             ensurePlaybackAudioSession(force: false)
             if let p = bgAudioPlayer, currentMediaWantPlay, p.timeControlStatus == .paused {
@@ -653,6 +794,11 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     @objc private func appWillEnterForeground() {
         if NNNativeAudioEngine.shared.isActive {
             // Native Audio Engine runs continuously across lock/unlock — zero reload, zero teardown!
+            mediaWebView?.evaluateJavaScript("window.__nnOnAppForeground&&window.__nnOnAppForeground();")
+            return
+        }
+        if let nv = nativeVideoView, nv.isActive {
+            nv.reattachLayerForForeground()
             mediaWebView?.evaluateJavaScript("window.__nnOnAppForeground&&window.__nnOnAppForeground();")
             return
         }
@@ -707,7 +853,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             self.currentMediaWantPlay = true
             self.currentMediaPlaying = true
             self.ensurePlaybackAudioSession(force: true)
-            if self.bgAudioActive, let p = self.bgAudioPlayer {
+            if let nv = self.nativeVideoView, nv.isActive {
+                nv.play()
+                self.updateNowPlayingCenter()
+            } else if self.bgAudioActive, let p = self.bgAudioPlayer {
                 p.play()
                 let spd = max(0.5, min(2.0, self.currentMediaRate))
                 if abs(spd - 1.0) > 0.05 { p.rate = spd }
@@ -726,7 +875,10 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             }
             self.currentMediaWantPlay = false
             self.currentMediaPlaying = false
-            if self.bgAudioActive, let p = self.bgAudioPlayer {
+            if let nv = self.nativeVideoView, nv.isActive {
+                nv.pause()
+                self.updateNowPlayingCenter()
+            } else if self.bgAudioActive, let p = self.bgAudioPlayer {
                 p.pause()
                 self.updateNowPlayingCenter()
             } else {
@@ -743,6 +895,20 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 } else {
                     NNNativeAudioEngine.shared.resume()
                 }
+                return .success
+            }
+            if let nv = self.nativeVideoView, nv.isActive {
+                if nv.isPlaying {
+                    nv.pause()
+                    self.currentMediaPlaying = false
+                    self.currentMediaWantPlay = false
+                } else {
+                    self.ensurePlaybackAudioSession(force: true)
+                    nv.play()
+                    self.currentMediaPlaying = true
+                    self.currentMediaWantPlay = true
+                }
+                self.updateNowPlayingCenter()
                 return .success
             }
             if self.bgAudioActive, let p = self.bgAudioPlayer {
@@ -829,6 +995,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 return .success
             }
             let target = self.clampMediaPosition(posEvent.positionTime)
+            if let nv = self.nativeVideoView, nv.isActive {
+                nv.seek(to: target)
+                self.currentMediaPosition = target
+                self.currentMediaPositionUpdatedAt = Date().timeIntervalSince1970
+                self.updateNowPlayingCenter(force: true)
+                return .success
+            }
             if self.bgAudioActive, let p = self.bgAudioPlayer {
                 self.seekBgAudio(player: p, to: target)
             } else {
@@ -917,12 +1090,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func prewarmBundledStaticCache() {
-        let bundledVersion = "20261229zl"
+        let bundledVersion = "20261230f"
         let items: [(String, String, String)] = [
             ("app.min", "js", "https://sys.id.vn/app.min.js?v=\(bundledVersion)"),
             ("styles.min", "css", "https://sys.id.vn/styles.min.css?v=\(bundledVersion)"),
             ("nn-brand-splash", "js", "https://sys.id.vn/nn-brand-splash.js?v=20261228b"),
             ("nn_brand_sonic", "m4a", "https://sys.id.vn/nn_brand_sonic.m4a?v=20261227a"),
+            ("hls.min", "js", "https://sys.id.vn/vendor/hls.min.js?v=1"),
             ("hls.min", "js", "https://sys.id.vn/vendor/hls.min.js"),
             ("qrcode.min", "js", "https://sys.id.vn/vendor/qrcode.min.js"),
             ("manifest", "json", "https://sys.id.vn/manifest.json"),
@@ -947,6 +1121,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 case "css": mime = "text/css; charset=utf-8"
                 case "json": mime = "application/json; charset=utf-8"
                 case "webp": mime = "image/webp"
+                case "m4a": mime = "audio/mp4"
                 default: mime = "image/png"
                 }
                 let isVersioned = urlStr.contains("?v=")
@@ -1581,6 +1756,13 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         mediaWebView.isHidden = (ws != .media)
         shellStack.isHidden = (ws != .web)
         cloudWebView.isHidden = (ws != .cloud)
+        if ws != .media {
+            nativeVideoView?.setVisualVisible(false)
+            setMediaWebViewTransparent(false)
+        } else if nativeVideoVisualRequested {
+            nativeVideoView?.setVisualVisible(true)
+            setMediaWebViewTransparent(nativeVideoView?.isVideoActive == true)
+        }
         if !isWebFullscreen {
             if ws == .media {
                 NSLayoutConstraint.deactivate(superStackSafeConstraints)
@@ -1656,17 +1838,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
         cfg.websiteDataStore = directStore
         let ucc = WKUserContentController()
-        ucc.add(self, name: "nnMediaBg")
-        ucc.add(self, name: "nnNativeAudio")
-        ucc.add(self, name: "nnDirectEdge")
-        ucc.add(self, name: "nnPlayerControl")
-        ucc.add(self, name: "nnOfflineMusic")
-        ucc.add(self, name: "nnVoice")
-        ucc.add(self, name: "nnHaptic")
+        let weakBridge = NNWeakScriptMessageHandler(delegate: self)
+        ucc.add(weakBridge, name: "nnMediaBg")
+        ucc.add(weakBridge, name: "nnNativeAudio")
+        ucc.add(weakBridge, name: "nnDirectEdge")
+        ucc.add(weakBridge, name: "nnNativeVideo")
+        ucc.add(weakBridge, name: "nnPlayerControl")
+        ucc.add(weakBridge, name: "nnOfflineMusic")
+        ucc.add(weakBridge, name: "nnVoice")
+        ucc.add(weakBridge, name: "nnHaptic")
         let nativeFlagScript = WKUserScript(
-            source: "window.__nnNativeAudioEngineV5 = true; window.__nnNativeExportV51 = true; window.__nnNativeHaptics = true; window.__nnDirectEdgeV54 = true; window.__nnNativePlayerCtrl = true;",
+            source: "window.__nnNativeAudioEngineV5 = true; window.__nnNativeExportV51 = true; window.__nnNativeHaptics = true; window.__nnDirectEdgeV54 = true; window.__nnNativeVideoV66 = true; window.__nnNativePlayerCtrl = true;",
             injectionTime: .atDocumentStart,
-            forMainFrameOnly: false
+            forMainFrameOnly: true
         )
         ucc.addUserScript(nativeFlagScript)
         cfg.userContentController = ucc
@@ -1814,7 +1998,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             forMainFrameOnly: false
         )
         ucc.addUserScript(script)
-        ucc.add(self, name: "nnBridge")
+        ucc.add(NNWeakScriptMessageHandler(delegate: self), name: "nnBridge")
         cfg.userContentController = ucc
         return cfg
     }
@@ -2190,6 +2374,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         // Auto-recover immediately if iOS jetsams the WKWebView WebContent process under memory pressure
         // (eliminates permanent blank black/white screens while keeping NNNativeAudioEngine playing seamlessly!)
         if webView === mediaWebView {
+            nativeVideoVisualRequested = false
+            nativeVideoView?.stop()
+            setMediaWebViewTransparent(false)
             if let u = webView.url {
                 webView.load(URLRequest(url: u))
             } else if let u = URL(string: sysBase + "/") {
@@ -2437,6 +2624,19 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             }
             return
         }
+        if message.name == "nnNativeVideo" {
+            let origin = message.frameInfo.securityOrigin
+            guard message.webView === mediaWebView,
+                  message.frameInfo.isMainFrame,
+                  origin.`protocol` == "https",
+                  origin.host == "sys.id.vn" else {
+                return
+            }
+            if let dict = message.body as? [String: Any] {
+                handleNativeVideoMessage(dict)
+            }
+            return
+        }
         if message.name == "nnDirectEdge" {
             if let dict = message.body as? [String: Any] {
                 let action = (dict["action"] as? String) ?? "resolve"
@@ -2451,7 +2651,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                     var payload: [String: Any] = result ?? ["ok": false, "videoId": vid]
                     payload["requestId"] = reqId
                     guard let data = try? JSONSerialization.data(withJSONObject: payload),
-                          let jsonStr = String(data: data, encoding: .utf8) else { return }
+                          let rawJson = String(data: data, encoding: .utf8) else { return }
+                    let jsonStr = self?.escapeJsonForJsEval(rawJson) ?? rawJson
                     DispatchQueue.main.async {
                         self?.mediaWebView?.evaluateJavaScript("window.__nnDirectEdgeResult && window.__nnDirectEdgeResult(\(jsonStr));", completionHandler: nil)
                     }
@@ -2831,6 +3032,23 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         workspaceHost.backgroundColor = UIColor(red: 0.031, green: 0.039, blue: 0.059, alpha: 1)
         superStack.addArrangedSubview(workspaceHost)
 
+        let nv = NNNativeVideoPlayerView(frame: .zero)
+        nv.translatesAutoresizingMaskIntoConstraints = false
+        nv.onEvent = { [weak self] evt in
+            guard let self = self else { return }
+            if (evt["type"] as? String) == "error" {
+                self.nativeVideoVisualRequested = false
+                self.setMediaWebViewTransparent(false)
+            }
+            guard let data = try? JSONSerialization.data(withJSONObject: evt),
+                  let rawJson = String(data: data, encoding: .utf8) else { return }
+            let jsonStr = self.escapeJsonForJsEval(rawJson)
+            DispatchQueue.main.async {
+                self.mediaWebView?.evaluateJavaScript("window.__nnNativeVideoEvent && window.__nnNativeVideoEvent(\(jsonStr));", completionHandler: nil)
+            }
+        }
+        self.nativeVideoView = nv
+
         mediaWebView = makeDirectEcoWebView()
         cloudWebView = makeDirectEcoWebView()
         cloudWebView.isHidden = true
@@ -2839,7 +3057,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         shellStack.translatesAutoresizingMaskIntoConstraints = false
         shellStack.isHidden = true
 
-        [mediaWebView!, shellStack, cloudWebView!].forEach { sub in
+        [nv, mediaWebView!, shellStack, cloudWebView!].forEach { sub in
             workspaceHost.addSubview(sub)
             NSLayoutConstraint.activate([
                 sub.topAnchor.constraint(equalTo: workspaceHost.topAnchor),

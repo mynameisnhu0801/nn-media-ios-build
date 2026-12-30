@@ -31,9 +31,11 @@ final class NNDirectYouTubeResolver {
     private var lastConfigSyncAt: TimeInterval = 0
     private var configSyncing: Bool = false
     private var cache: [String: CacheEntry] = [:]
+    private var cacheOrder: [String] = []
+    private var inflight: [String: [([String: Any]?) -> Void]] = [:]
     private let configCacheKey = "nn_direct_edge_client_config_v1"
 
-    private lazy var session: URLSession = {
+    private let session: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 4.5
         cfg.timeoutIntervalForResource = 7.0
@@ -48,6 +50,7 @@ final class NNDirectYouTubeResolver {
 
     private static func defaultProfiles() -> [ClientProfile] {
         let iosUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+        let vrUA = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
         let androidUA = "com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip"
         return [
             ClientProfile(
@@ -64,6 +67,26 @@ final class NNDirectYouTubeResolver {
                     "deviceModel": "iPhone16,2",
                     "osName": "iPhone",
                     "osVersion": "18.3.2.22D82",
+                    "hl": "vi",
+                    "gl": "VN"
+                ],
+                healthy: true
+            ),
+            ClientProfile(
+                id: "android_vr",
+                endpoint: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+                clientId: "28",
+                clientName: "ANDROID_VR",
+                clientVersion: "1.60.19",
+                userAgent: vrUA,
+                clientContext: [
+                    "clientName": "ANDROID_VR",
+                    "clientVersion": "1.60.19",
+                    "deviceMake": "Oculus",
+                    "deviceModel": "Quest 3",
+                    "androidSdkVersion": 32,
+                    "osName": "Android",
+                    "osVersion": "12L",
                     "hl": "vi",
                     "gl": "VN"
                 ],
@@ -143,7 +166,7 @@ final class NNDirectYouTubeResolver {
         configSyncing = true
         lock.unlock()
 
-        guard let url = URL(string: "https://sys.id.vn/api/client-config?v=618") else {
+        guard let url = URL(string: "https://sys.id.vn/api/client-config?v=670") else {
             lock.lock(); configSyncing = false; lock.unlock()
             return
         }
@@ -151,16 +174,20 @@ final class NNDirectYouTubeResolver {
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         session.dataTask(with: req) { [weak self] data, resp, err in
             guard let self = self else { return }
+            var syncOk = false
             defer {
+                let doneNow = Date().timeIntervalSince1970
                 self.lock.lock()
                 self.configSyncing = false
-                self.lastConfigSyncAt = Date().timeIntervalSince1970
+                // Only advance full 15-min cooldown on HTTP 2xx; on offline/error retry after 30s!
+                self.lastConfigSyncAt = syncOk ? doneNow : (doneNow - 870)
                 self.lock.unlock()
             }
             guard err == nil,
                   let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
                   let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            syncOk = true
             UserDefaults.standard.set(data, forKey: self.configCacheKey)
             self.applyRemoteConfigJSON(json)
         }.resume()
@@ -181,13 +208,34 @@ final class NNDirectYouTubeResolver {
         lock.lock()
         if vid.isEmpty {
             cache.removeAll()
+            cacheOrder.removeAll()
         } else {
             cache.removeValue(forKey: vid)
+            cacheOrder.removeAll { $0 == vid }
         }
         lock.unlock()
     }
 
-    /// Resolve direct Google Edge CDN URLs for a YouTube videoId (0ms if cached, ~150-300ms live).
+    private func storeCacheLocked(videoId: String, payload: [String: Any]) {
+        cache[videoId] = CacheEntry(payload: payload, expiresAt: Date().timeIntervalSince1970 + 900)
+        cacheOrder.removeAll { $0 == videoId }
+        cacheOrder.append(videoId)
+        while cacheOrder.count > 80 {
+            let victim = cacheOrder.removeFirst()
+            cache.removeValue(forKey: victim)
+        }
+    }
+
+    private func finishInflight(flightKey: String, payload: [String: Any]?) {
+        lock.lock()
+        let waiters = inflight.removeValue(forKey: flightKey) ?? []
+        lock.unlock()
+        for cb in waiters {
+            cb(payload)
+        }
+    }
+
+    /// Resolve direct Google Edge CDN URLs for a YouTube videoId (0ms if cached, ~150-300ms live, singleflight-coalesced).
     func resolve(videoId: String, audioOnly: Bool = false, completion: @escaping ([String: Any]?) -> Void) {
         let vid = videoId.trimmingCharacters(in: .whitespacesAndNewlines)
         guard vid.count == 11 else {
@@ -197,33 +245,77 @@ final class NNDirectYouTubeResolver {
         refreshRemoteConfigIfNeeded(force: false)
 
         let now = Date().timeIntervalSince1970
+        let flightKey = "\(vid):\(audioOnly ? 1 : 0)"
         lock.lock()
         let enabled = directEnabled
         if let hit = cache[vid], hit.expiresAt > now {
+            cacheOrder.removeAll { $0 == vid }
+            cacheOrder.append(vid)
+            if !audioOnly || !((hit.payload["directAudioHlsUrl"] as? String) ?? "").isEmpty {
+                lock.unlock()
+                completion(hit.payload)
+                return
+            }
+            let hlsMaster = (hit.payload["directHlsUrl"] as? String) ?? ""
+            let ua = (hit.payload["userAgent"] as? String) ?? ""
+            let basePayload = hit.payload
+            if var waiters = inflight[flightKey] {
+                waiters.append(completion)
+                inflight[flightKey] = waiters
+                lock.unlock()
+                return
+            }
+            inflight[flightKey] = [completion]
             lock.unlock()
-            completion(hit.payload)
+            if !hlsMaster.isEmpty {
+                fetchBestAudioHlsTrackUri(masterUrl: hlsMaster, userAgent: ua) { [weak self] audioHls in
+                    guard let self = self else { return }
+                    var upgraded = basePayload
+                    if !audioHls.isEmpty {
+                        upgraded["directAudioHlsUrl"] = audioHls
+                        self.lock.lock()
+                        self.storeCacheLocked(videoId: vid, payload: upgraded)
+                        self.lock.unlock()
+                    }
+                    self.finishInflight(flightKey: flightKey, payload: upgraded)
+                }
+                return
+            }
+            finishInflight(flightKey: flightKey, payload: basePayload)
             return
         }
+        guard enabled else {
+            lock.unlock()
+            completion(nil)
+            return
+        }
+        if var waiters = inflight[flightKey] {
+            waiters.append(completion)
+            inflight[flightKey] = waiters
+            lock.unlock()
+            return
+        }
+        inflight[flightKey] = [completion]
         var ordered = profiles.filter { $0.healthy }
         if ordered.isEmpty { ordered = profiles }
         lock.unlock()
 
-        guard enabled, !ordered.isEmpty else {
-            completion(nil)
+        guard !ordered.isEmpty else {
+            finishInflight(flightKey: flightKey, payload: nil)
             return
         }
 
-        // Prefer native Apple IOS profile first for HLS + M4A AAC on iPhone/iPad!
-        if audioOnly {
-            ordered.sort { a, b in
-                if a.id == "ios" && b.id != "ios" { return true }
-                if b.id == "ios" && a.id != "ios" { return false }
-                return false
-            }
+        // Always prefer native Apple IOS profile first for full HLS (144p-4K) + M4A AAC on iPhone/iPad!
+        ordered.sort { a, b in
+            if a.id == "ios" && b.id != "ios" { return true }
+            if b.id == "ios" && a.id != "ios" { return false }
+            return false
         }
 
         let startedAt = Date().timeIntervalSince1970
-        tryNextProfile(videoId: vid, profiles: ordered, index: 0, audioOnly: audioOnly, startedAt: startedAt, completion: completion)
+        tryNextProfile(videoId: vid, profiles: ordered, index: 0, audioOnly: audioOnly, startedAt: startedAt) { [weak self] res in
+            self?.finishInflight(flightKey: flightKey, payload: res)
+        }
     }
 
     /// Convenience helper for NNNativeAudioEngine DAC cache downloads (returns direct M4A AAC URL + User-Agent).
@@ -276,25 +368,98 @@ final class NNDirectYouTubeResolver {
 
         session.dataTask(with: req) { [weak self] data, resp, err in
             guard let self = self else { return }
-            if err == nil,
-               let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-               let data = data,
-               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let parsed = self.parsePlayerResponse(root, videoId: videoId, profile: prof, audioOnly: audioOnly, startedAt: startedAt) {
-                self.lock.lock()
-                if self.cache.count > 80 {
-                    let cutoff = Date().timeIntervalSince1970
-                    self.cache = self.cache.filter { $0.value.expiresAt > cutoff }
+            var shouldReportFailure = false
+            if err == nil, let http = resp as? HTTPURLResponse {
+                if (200...299).contains(http.statusCode),
+                   let data = data,
+                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    if var parsed = self.parsePlayerResponse(root, videoId: videoId, profile: prof, audioOnly: audioOnly, startedAt: startedAt) {
+                        let hlsMaster = (parsed["directHlsUrl"] as? String) ?? ""
+                        let finishSaveAndReply: ([String: Any]) -> Void = { finalPayload in
+                            self.lock.lock()
+                            self.storeCacheLocked(videoId: videoId, payload: finalPayload)
+                            self.lock.unlock()
+                            completion(finalPayload)
+                        }
+                        if audioOnly && !hlsMaster.isEmpty {
+                            self.fetchBestAudioHlsTrackUri(masterUrl: hlsMaster, userAgent: prof.userAgent) { audioHls in
+                                if !audioHls.isEmpty {
+                                    parsed["directAudioHlsUrl"] = audioHls
+                                }
+                                finishSaveAndReply(parsed)
+                            }
+                            return
+                        }
+                        finishSaveAndReply(parsed)
+                        return
+                    }
+                    let ps = root["playabilityStatus"] as? [String: Any]
+                    let reason = ((ps?["reason"] as? String) ?? "").lowercased()
+                    if reason.contains("not a bot") || reason.contains("client") || reason.contains("update") {
+                        shouldReportFailure = true
+                    }
+                } else if http.statusCode == 400 || http.statusCode == 403 {
+                    shouldReportFailure = true
                 }
-                // Cache for 15 minutes (Google CDN URLs live ~6 hours)
-                self.cache[videoId] = CacheEntry(payload: parsed, expiresAt: Date().timeIntervalSince1970 + 900)
-                self.lock.unlock()
-                completion(parsed)
-                return
             }
 
-            self.reportProfileFailure(prof.id)
+            if shouldReportFailure {
+                self.reportProfileFailure(prof.id)
+            }
             self.tryNextProfile(videoId: videoId, profiles: profiles, index: index + 1, audioOnly: audioOnly, startedAt: startedAt, completion: completion)
+        }.resume()
+    }
+
+    /// Extracts pure Audio-Only HLS sub-playlist (`#EXT-X-MEDIA:TYPE=AUDIO`) from YouTube's master HLS manifest
+    /// so iOS Music & Nhạc nền NEVER download video segments (0 video bytes, 0 server bandwidth!).
+    private func fetchBestAudioHlsTrackUri(masterUrl: String, userAgent: String, completion: @escaping (String) -> Void) {
+        guard let url = URL(string: masterUrl), url.scheme?.lowercased() == "https" else {
+            completion("")
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: 3.5)
+        if !userAgent.isEmpty {
+            req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        }
+        session.dataTask(with: req) { data, resp, err in
+            guard err == nil,
+                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+                  let data = data,
+                  let text = String(data: data, encoding: .utf8),
+                  text.contains("#EXTM3U") else {
+                completion("")
+                return
+            }
+            if text.contains("#EXTINF:") {
+                completion(masterUrl)
+                return
+            }
+            var bestUri = ""
+            var bestScore = Int.min
+            for rawLine in text.components(separatedBy: .newlines) {
+                let line = rawLine.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard line.hasPrefix("#EXT-X-MEDIA:"), line.contains("TYPE=AUDIO") else { continue }
+                guard let uriRange = line.range(of: "URI=\""),
+                      let endQuote = line[uriRange.upperBound...].firstIndex(of: "\"") else { continue }
+                let rel = String(line[uriRange.upperBound..<endQuote])
+                guard let resolved = URL(string: rel, relativeTo: url)?.absoluteURL,
+                      let h = resolved.host?.lowercased(),
+                      (h == "googlevideo.com" || h.hasSuffix(".googlevideo.com")) else { continue }
+                let uriStr = resolved.absoluteString
+                let upper = line.uppercased()
+                var score = 0
+                if upper.contains("DEFAULT=YES") { score += 500 }
+                if upper.contains("AUTOSELECT=YES") { score += 80 }
+                if upper.contains("ORIGINAL") { score += 200 }
+                if upper.contains("DESCRIPTIVE") || upper.contains("DUBBED") { score -= 400 }
+                if uriStr.contains("/itag/234/") || uriStr.contains("/itag/140/") || upper.contains("GROUP-ID=\"234") { score += 150 }
+                else if uriStr.contains("/itag/233/") || uriStr.contains("/itag/139/") { score += 40 }
+                if score >= bestScore {
+                    bestScore = score
+                    bestUri = uriStr
+                }
+            }
+            completion(bestUri)
         }.resume()
     }
 
@@ -353,13 +518,40 @@ final class NNDirectYouTubeResolver {
         let vd = root["videoDetails"] as? [String: Any]
         let title = (vd?["title"] as? String) ?? ""
         let channel = (vd?["author"] as? String) ?? ""
+        let channelId = (vd?["channelId"] as? String) ?? ""
         let durSec = Int((vd?["lengthSeconds"] as? String) ?? "0") ?? 0
+        let viewCount = Int64((vd?["viewCount"] as? String) ?? "0") ?? 0
+        let description = (vd?["shortDescription"] as? String) ?? ""
         let isLive = (vd?["isLiveContent"] as? Bool) ?? false
+        let mf = (root["microformat"] as? [String: Any])?["playerMicroformatRenderer"] as? [String: Any]
+        let uploadDate = (mf?["publishDate"] as? String) ?? (mf?["uploadDate"] as? String) ?? ""
+        let category = (mf?["category"] as? String) ?? ""
+        let isAiGenerated = ((mf?["isAlteredOrSynthetic"] as? Bool) == true) || ((mf?["containsSyntheticMedia"] as? Bool) == true)
+        var captionTracks: [[String: Any]] = []
+        if let caps = ((root["captions"] as? [String: Any])?["playerCaptionsTracklistRenderer"] as? [String: Any])?["captionTracks"] as? [[String: Any]] {
+            for c in caps.prefix(12) {
+                if let baseUrl = c["baseUrl"] as? String, !baseUrl.isEmpty {
+                    let lang = (c["languageCode"] as? String) ?? ""
+                    let nameObj = c["name"] as? [String: Any]
+                    let simpleName = (nameObj?["simpleText"] as? String) ?? (((nameObj?["runs"] as? [[String: Any]])?.first?["text"] as? String) ?? lang)
+                    captionTracks.append(["lang": lang, "name": simpleName, "baseUrl": baseUrl])
+                }
+            }
+        }
+        var heightsSet = Set<Int>()
+        for f in adaptive {
+            if let h = f["height"] as? Int, h >= 144 { heightsSet.insert(h) }
+        }
+        for f in formats {
+            if let h = f["height"] as? Int, h >= 144 { heightsSet.insert(h) }
+        }
+        let availableHeights = Array(heightsSet).sorted(by: >)
         let resolveMs = Int((Date().timeIntervalSince1970 - startedAt) * 1000.0)
 
         return [
             "ok": true,
             "directEdge": true,
+            "hasRichMeta": true,
             "videoId": videoId,
             "profileId": profile.id,
             "userAgent": profile.userAgent,
@@ -369,7 +561,15 @@ final class NNDirectYouTubeResolver {
             "directProgressiveUrl": bestProgUrl,
             "title": title,
             "channel": channel,
+            "channelId": channelId,
             "durationSeconds": durSec,
+            "viewCount": viewCount,
+            "description": description,
+            "uploadDate": uploadDate,
+            "category": category,
+            "isAiGenerated": isAiGenerated,
+            "captionTracks": captionTracks,
+            "availableHeights": availableHeights,
             "isLive": isLive,
             "resolveMs": resolveMs
         ]

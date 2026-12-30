@@ -481,8 +481,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     var onCarPlayAudioEvent: (([String: Any]) -> Void)?
     var onOfflineEvent: (([String: Any]) -> Void)?
     var currentTrackId: String { currentVideoId }
-    var persistedCookiesHeader: String { cookiesHeader }
-    var persistedPassToken: String { passToken }
+    var persistedCookiesHeader: String { snapshotAuthHeaders().0 }
+    var persistedPassToken: String { snapshotAuthHeaders().1 }
 
     private var player: AVPlayer?
     private var timeObserver: Any?
@@ -687,6 +687,15 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     private var cookiesHeader: String = ""
     private var httpCookies: [HTTPCookie] = []
     private var passToken: String = ""
+    private let authLock = NSLock()
+    private let offlineIndexLock = NSLock()
+
+    private func snapshotAuthHeaders() -> (String, String) {
+        authLock.lock()
+        let pair = (cookiesHeader, passToken)
+        authLock.unlock()
+        return pair
+    }
 
     // Native URLSessionDownloadDelegate state (zero JS RAM bloat, real byte-level progress)
     private lazy var downloadSession: URLSession = {
@@ -916,9 +925,11 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     func updateAuthContext(cookiesHeader: String, httpCookies: [HTTPCookie], passToken: String) {
+        authLock.lock()
         self.cookiesHeader = cookiesHeader
         self.httpCookies = httpCookies
         self.passToken = passToken
+        authLock.unlock()
         let ud = UserDefaults.standard
         if !cookiesHeader.isEmpty { ud.set(cookiesHeader, forKey: "nn_carplay_cookies_v1") }
         if !passToken.isEmpty { ud.set(passToken, forKey: "nn_carplay_pass_v1") }
@@ -926,12 +937,14 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
     func loadPersistedAuthContextIfNeeded() {
         let ud = UserDefaults.standard
+        authLock.lock()
         if cookiesHeader.isEmpty, let ck = ud.string(forKey: "nn_carplay_cookies_v1"), !ck.isEmpty {
             cookiesHeader = ck
         }
         if passToken.isEmpty, let pt = ud.string(forKey: "nn_carplay_pass_v1"), !pt.isEmpty {
             passToken = pt
         }
+        authLock.unlock()
     }
 
     // MARK: - Local Disk Offline Storage (Application Support/NNOfflineMusic)
@@ -958,7 +971,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         offlineDir()?.appendingPathComponent("index.json")
     }
 
-    func listOfflineMetadata() -> [[String: Any]] {
+    private func listOfflineMetadataUnlocked() -> [[String: Any]] {
         guard let idxUrl = indexFileURL(),
               let data = try? Data(contentsOf: idxUrl),
               let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
@@ -971,17 +984,31 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    private func saveOfflineMetadata(_ list: [[String: Any]]) {
+    func listOfflineMetadata() -> [[String: Any]] {
+        offlineIndexLock.lock()
+        defer { offlineIndexLock.unlock() }
+        return listOfflineMetadataUnlocked()
+    }
+
+    private func saveOfflineMetadataUnlocked(_ list: [[String: Any]]) {
         guard let idxUrl = indexFileURL(),
               let data = try? JSONSerialization.data(withJSONObject: list, options: []) else { return }
         try? data.write(to: idxUrl, options: .atomic)
     }
 
+    private func saveOfflineMetadata(_ list: [[String: Any]]) {
+        offlineIndexLock.lock()
+        defer { offlineIndexLock.unlock() }
+        saveOfflineMetadataUnlocked(list)
+    }
+
     private func upsertOfflineRecord(_ rec: [String: Any]) {
         guard let id = rec["id"] as? String else { return }
-        var list = listOfflineMetadata().filter { ($0["id"] as? String) != id }
+        offlineIndexLock.lock()
+        defer { offlineIndexLock.unlock() }
+        var list = listOfflineMetadataUnlocked().filter { ($0["id"] as? String) != id }
         list.insert(rec, at: 0)
-        saveOfflineMetadata(list)
+        saveOfflineMetadataUnlocked(list)
     }
 
     func cancelOffline(videoId: String) {
@@ -1002,8 +1029,10 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         if let f = localFileURL(for: videoId) {
             try? FileManager.default.removeItem(at: f)
         }
-        let list = listOfflineMetadata().filter { ($0["id"] as? String) != videoId }
-        saveOfflineMetadata(list)
+        offlineIndexLock.lock()
+        let list = listOfflineMetadataUnlocked().filter { ($0["id"] as? String) != videoId }
+        saveOfflineMetadataUnlocked(list)
+        offlineIndexLock.unlock()
         onOfflineEvent?(["videoId": videoId, "status": "deleted"])
     }
 
@@ -1206,7 +1235,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     func setDac(_ dict: [String: Any]) {
         applyDacParamsOnly(dict)
         if isActive && !usingAudioEngine && !engineBooting && !currentVideoId.isEmpty && NNNativeDacProcessor.shared.snapshot().enabled {
-            let wasPlaying = self.isPlaying || (self.player?.rate ?? 0) > 0
+            let wasPlaying = self.isPlaying
+                || (self.player?.rate ?? 0) > 0
+                || self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate
             if let lf = localFileURL(for: currentVideoId), FileManager.default.fileExists(atPath: lf.path) {
                 startAudioEngine(fileURL: lf, isOffline: true, position: currentPosition, rate: currentRate, autoPlay: wasPlaying, fallbackToPlayerOnFail: false)
             } else if let cf = cachedFileURL(for: currentVideoId), FileManager.default.fileExists(atPath: cf.path) {
@@ -1676,8 +1707,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                let actualSec = Double(actualStr), actualSec.isFinite, actualSec >= 0 {
                 if !ownedEngineStartedYet {
                     ownedStreamStartSec = actualSec
+                    let bootGen = ownedStreamBootGen
                     DispatchQueue.main.async { [weak self] in
-                        guard let self = self, self.isBootTokenValid(self.ownedStreamBootGen) else { return }
+                        guard let self = self, self.isBootTokenValid(bootGen) else { return }
                         self.engineBasePosition = actualSec
                         self.currentPosition = actualSec
                     }
@@ -1727,8 +1759,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                 let qual = ownedStreamQuality
                 let authQ = ownedStreamAuthQuery
                 let tok = ownedStreamDecodeTok
-                let authC = self.cookiesHeader
-                let authP = self.passToken
+                let (authC, authP) = self.snapshotAuthHeaders()
                 engineDecodeQueue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                     guard let self = self, self.isDecodeTokenValid(tok) else { return }
                     self.ownedStreamStartSec = resumeAt
@@ -1760,8 +1791,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                 let qual = ownedStreamQuality
                 let authQ = ownedStreamAuthQuery
                 let tok = ownedStreamDecodeTok
-                let authC = self.cookiesHeader
-                let authP = self.passToken
+                let (authC, authP) = self.snapshotAuthHeaders()
                 engineDecodeQueue.asyncAfter(deadline: .now() + 0.35) { [weak self] in
                     guard let self = self, self.isDecodeTokenValid(tok) else { return }
                     self.ownedStreamStartSec = resumeAt
@@ -2483,7 +2513,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     private func makeAudioAsset(url: URL, isLocal: Bool) -> AVURLAsset {
-        if isLocal {
+        let host = url.host?.lowercased() ?? ""
+        // NEVER send sys.id.vn auth cookies or access pass to third-party Direct-to-Edge Google CDN hosts!
+        if isLocal || (host != "sys.id.vn" && !host.hasSuffix(".sys.id.vn")) {
             return AVURLAsset(url: url)
         }
         for c in httpCookies { HTTPCookieStorage.shared.setCookie(c) }
@@ -2612,8 +2644,14 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         let hasOffline = localFile.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
         let cachedFile = cachedFileURL(for: vid)
         let hasCached = !hasOffline && (cachedFile.map { FileManager.default.fileExists(atPath: $0.path) } ?? false)
-        currentQuality = extractQualityParam(from: urlStr.isEmpty ? fallback : urlStr)
-        currentAuthQuery = extractAuthQueryParams(from: urlStr.isEmpty ? fallback : urlStr)
+        let isDirectGoogleUrl: Bool = {
+            guard NNNativeVideoPlayerView.isAllowedUrl(urlStr), let h = URL(string: urlStr)?.host?.lowercased() else { return false }
+            return h == "googlevideo.com" || h.hasSuffix(".googlevideo.com")
+        }()
+        let explicitQ = ((dict["quality"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let authSourceUrl = (isDirectGoogleUrl && !fallback.isEmpty) ? fallback : (urlStr.isEmpty ? fallback : urlStr)
+        currentQuality = !explicitQ.isEmpty ? explicitQ : extractQualityParam(from: authSourceUrl)
+        currentAuthQuery = extractAuthQueryParams(from: authSourceUrl)
 
         if hasOffline, let lf = localFile {
             // 0ms non-blocking async hardware AVAudioEngine + AVAudioUnitEQ from Offline disk!
@@ -2624,6 +2662,13 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cf.path)
             // 0ms non-blocking async hardware AVAudioEngine + AVAudioUnitEQ from local cache!
             startAudioEngine(fileURL: cf, isOffline: false, position: pos, rate: rate)
+            return
+        }
+        // v6.6.0 Zero-Server Direct-to-Edge Music on iOS:
+        // When DAC is Flat/Off and not Lossless, stream directly from Google Edge CDN (0 MB server bandwidth!).
+        // If user activates any DAC preset mid-song, setDac() hot-switches cleanly into Hardware CoreAudio ADTS!
+        if isDirectGoogleUrl && !NNNativeDacProcessor.shared.snapshot().enabled && currentQuality != "lossless" {
+            startPlayer(urlStr: urlStr, isLocal: false, position: pos, rate: rate)
             return
         }
         // v6.2.0 Direct Streaming ADTS -> AudioToolbox -> Hardware AVAudioEngine + AVAudioUnitEQ + PeakLimiter!
@@ -2689,19 +2734,20 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                 p.playImmediately(atRate: rate)
             }
         }
-        let isHlsAsset = urlStr.contains("/api/hls") || urlStr.contains(".m3u8")
+        let isHlsAsset = urlStr.contains("/api/hls") || urlStr.contains(".m3u8") || urlStr.contains("/api/manifest/hls_")
         if isHlsAsset {
             beginPlayback()
         } else {
             attachDacTapBeforePlay(item: item, completion: beginPlayback)
         }
 
-        // 2.5s Stall-to-Fallback Watchdog: if primary progressive M4A stalls before starting, seamlessly fall back to instant Audio-Only HLS!
+        // 2.5s Stall-to-Fallback Watchdog: if primary stream stalls before starting, seamlessly fall back to Audio-Only HLS!
         if !isLocal && !usedFallback && !fallbackUrlStr.isEmpty && fallbackUrlStr != urlStr {
             let watchVid = currentVideoId
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak p] in
                 guard let self = self, let p = p, p === self.player,
-                      self.isActive, self.currentVideoId == watchVid, !self.usedFallback else { return }
+                      self.isActive, !self.usingAudioEngine, !self.engineBooting,
+                      self.currentVideoId == watchVid, !self.usedFallback else { return }
                 let notPlayingYet = (p.timeControlStatus != .playing) || (p.currentItem?.status != .readyToPlay)
                 if notPlayingYet {
                     self.usedFallback = true
@@ -2712,7 +2758,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
         timeControlObs = p.observe(\.timeControlStatus, options: [.new]) { [weak self] pl, _ in
             DispatchQueue.main.async {
-                guard let self = self, pl === self.player else { return }
+                guard let self = self, pl === self.player, !self.usingAudioEngine, !self.engineBooting else { return }
                 if pl.timeControlStatus == .playing, let curItem = pl.currentItem, curItem.preferredForwardBufferDuration < 12.0 {
                     curItem.preferredForwardBufferDuration = 15.0
                 }
@@ -2723,7 +2769,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
         statusObs = item.observe(\.status, options: [.new]) { [weak self] itm, _ in
             DispatchQueue.main.async {
-                guard let self = self, self.isActive else { return }
+                guard let self = self, self.isActive, !self.usingAudioEngine, !self.engineBooting else { return }
                 if itm.status == .failed {
                     if !self.usedFallback && !self.fallbackUrlStr.isEmpty && self.fallbackUrlStr != urlStr {
                         self.usedFallback = true
@@ -2772,7 +2818,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             self.handleTrackEndedOnMain()
         }
         failObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-            guard let self = self, self.isActive else { return }
+            guard let self = self, self.isActive, !self.usingAudioEngine, !self.engineBooting else { return }
             if !self.usedFallback && !self.fallbackUrlStr.isEmpty {
                 self.usedFallback = true
                 self.startPlayer(urlStr: self.fallbackUrlStr, isLocal: false, position: self.currentPosition, rate: self.currentRate)
