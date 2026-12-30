@@ -1848,7 +1848,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         ucc.add(weakBridge, name: "nnVoice")
         ucc.add(weakBridge, name: "nnHaptic")
         let nativeFlagScript = WKUserScript(
-            source: "window.__nnNativeAudioEngineV5 = true; window.__nnNativeExportV51 = true; window.__nnNativeHaptics = true; window.__nnDirectEdgeV54 = true; window.__nnNativeVideoV66 = true; window.__nnNativePlayerCtrl = true;",
+            source: "window.__nnNativeAudioEngineV5 = true; window.__nnNativeExportV51 = true; window.__nnNativeHaptics = true; window.__nnDirectEdgeV54 = true; window.__nnDirectBrowseV68 = true; window.__nnNativeVideoV66 = true; window.__nnNativePlayerCtrl = true;",
             injectionTime: .atDocumentStart,
             forMainFrameOnly: true
         )
@@ -2638,11 +2638,38 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             return
         }
         if message.name == "nnDirectEdge" {
+            let origin = message.frameInfo.securityOrigin
+            guard message.webView === mediaWebView,
+                  message.frameInfo.isMainFrame,
+                  origin.`protocol` == "https",
+                  (origin.host == "sys.id.vn" || origin.host == "cobiint.github.io") else {
+                return
+            }
             if let dict = message.body as? [String: Any] {
                 let action = (dict["action"] as? String) ?? "resolve"
                 let vid = (dict["videoId"] as? String) ?? ""
                 if action == "invalidate" {
                     NNDirectYouTubeResolver.shared.invalidateCache(videoId: vid)
+                    return
+                }
+                if action == "directApi" {
+                    let reqId = (dict["requestId"] as? String) ?? ""
+                    let kind = (dict["kind"] as? String) ?? ""
+                    let payloadJson = (dict["payloadJson"] as? String) ?? ""
+                    NNDirectYouTubeResolver.shared.directYouTubeApi(kind: kind, payloadJson: payloadJson) { [weak self] ok, status, text in
+                        let respObj: [String: Any] = [
+                            "ok": ok,
+                            "requestId": reqId,
+                            "status": status,
+                            "text": text
+                        ]
+                        guard let data = try? JSONSerialization.data(withJSONObject: respObj),
+                              let rawJson = String(data: data, encoding: .utf8) else { return }
+                        let jsonStr = self?.escapeJsonForJsEval(rawJson) ?? rawJson
+                        DispatchQueue.main.async {
+                            self?.mediaWebView?.evaluateJavaScript("window.__nnDirectApiResult && window.__nnDirectApiResult(\(jsonStr));", completionHandler: nil)
+                        }
+                    }
                     return
                 }
                 let reqId = (dict["requestId"] as? String) ?? ""

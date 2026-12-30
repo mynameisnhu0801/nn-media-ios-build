@@ -166,30 +166,39 @@ final class NNDirectYouTubeResolver {
         configSyncing = true
         lock.unlock()
 
-        guard let url = URL(string: "https://sys.id.vn/api/client-config?v=670") else {
-            lock.lock(); configSyncing = false; lock.unlock()
+        fetchRemoteConfigFrom(urls: [
+            "https://sys.id.vn/api/client-config?v=680",
+            "https://cobiint.github.io/nn-media-edge/client-config.json"
+        ], index: 0)
+    }
+
+    private func fetchRemoteConfigFrom(urls: [String], index: Int) {
+        guard index < urls.count, let url = URL(string: urls[index]) else {
+            let doneNow = Date().timeIntervalSince1970
+            lock.lock()
+            configSyncing = false
+            lastConfigSyncAt = doneNow - 870
+            lock.unlock()
             return
         }
-        var req = URLRequest(url: url, timeoutInterval: 5.0)
+        var req = URLRequest(url: url, timeoutInterval: 4.0)
         req.setValue("application/json", forHTTPHeaderField: "Accept")
         session.dataTask(with: req) { [weak self] data, resp, err in
             guard let self = self else { return }
-            var syncOk = false
-            defer {
+            if err == nil,
+               let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
+               let data = data,
+               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                UserDefaults.standard.set(data, forKey: self.configCacheKey)
+                self.applyRemoteConfigJSON(json)
                 let doneNow = Date().timeIntervalSince1970
                 self.lock.lock()
                 self.configSyncing = false
-                // Only advance full 15-min cooldown on HTTP 2xx; on offline/error retry after 30s!
-                self.lastConfigSyncAt = syncOk ? doneNow : (doneNow - 870)
+                self.lastConfigSyncAt = doneNow
                 self.lock.unlock()
+                return
             }
-            guard err == nil,
-                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let data = data,
-                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            syncOk = true
-            UserDefaults.standard.set(data, forKey: self.configCacheKey)
-            self.applyRemoteConfigJSON(json)
+            self.fetchRemoteConfigFrom(urls: urls, index: index + 1)
         }.resume()
     }
 
@@ -573,5 +582,74 @@ final class NNDirectYouTubeResolver {
             "isLive": isLive,
             "resolveMs": resolveMs
         ]
+    }
+
+    /// Direct-to-Edge Client Browse/Search/Related/Suggest Relay (Tier-2 Capacity Scaling).
+    /// Strictly allowlisted to YouTube InnerTube public browse/search/next + Google YT autocomplete.
+    func directYouTubeApi(kind: String, payloadJson: String, completion: @escaping (Bool, Int, String) -> Void) {
+        guard payloadJson.utf8.count <= 65536 else {
+            completion(false, 413, "")
+            return
+        }
+        let k = kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let urlStr: String
+        let isGet: Bool
+        switch k {
+        case "search":
+            urlStr = "https://www.youtube.com/youtubei/v1/search?prettyPrint=false"
+            isGet = false
+        case "next":
+            urlStr = "https://www.youtube.com/youtubei/v1/next?prettyPrint=false"
+            isGet = false
+        case "browse":
+            urlStr = "https://www.youtube.com/youtubei/v1/browse?prettyPrint=false"
+            isGet = false
+        case "suggest":
+            let q = String(payloadJson.trimmingCharacters(in: .whitespacesAndNewlines).prefix(160))
+            let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
+            guard !q.isEmpty,
+                  let encoded = q.addingPercentEncoding(withAllowedCharacters: allowed) else {
+                completion(false, 400, "")
+                return
+            }
+            urlStr = "https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&hl=vi&gl=VN&q=\(encoded)"
+            isGet = true
+        default:
+            completion(false, 400, "")
+            return
+        }
+
+        guard let url = URL(string: urlStr) else {
+            completion(false, 400, "")
+            return
+        }
+        var req = URLRequest(url: url, timeoutInterval: 4.5)
+        req.setValue("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", forHTTPHeaderField: "User-Agent")
+        req.setValue("vi-VN,vi;q=0.9,en-US;q=0.8", forHTTPHeaderField: "Accept-Language")
+        if isGet {
+            req.httpMethod = "GET"
+        } else {
+            req.httpMethod = "POST"
+            req.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+            req.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
+            req.setValue("https://www.youtube.com/", forHTTPHeaderField: "Referer")
+            req.setValue("1", forHTTPHeaderField: "X-YouTube-Client-Name")
+            req.setValue("2.20250101.00.00", forHTTPHeaderField: "X-YouTube-Client-Version")
+            let bodyStr = payloadJson.isEmpty ? "{}" : payloadJson
+            req.httpBody = bodyStr.data(using: .utf8)
+        }
+        session.dataTask(with: req) { data, resp, err in
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard err == nil,
+                  (200...299).contains(code),
+                  let data = data,
+                  !data.isEmpty,
+                  data.count <= 3 * 1024 * 1024,
+                  let text = String(data: data, encoding: .utf8) else {
+                completion(false, code, "")
+                return
+            }
+            completion(true, code, text)
+        }.resume()
     }
 }
