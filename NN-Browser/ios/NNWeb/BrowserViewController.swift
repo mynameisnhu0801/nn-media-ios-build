@@ -1093,7 +1093,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     }
 
     private func prewarmBundledStaticCache() {
-        let bundledVersion = "20261230l"
+        let bundledVersion = "20261230m"
         let items: [(String, String, String)] = [
             ("app.min", "js", "https://sys.id.vn/app.min.js?v=\(bundledVersion)"),
             ("styles.min", "css", "https://sys.id.vn/styles.min.css?v=\(bundledVersion)"),

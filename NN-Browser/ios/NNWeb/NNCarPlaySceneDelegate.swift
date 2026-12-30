@@ -38,6 +38,7 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
     private var repeatMode: String = "off" // "off" | "all" | "one"
     private var activeDacIndex: Int = 0
     private var mediaToken: String = ""
+    private var serverOfflineMode: Bool = false
 
     private let imageCache = NSCache<NSString, UIImage>()
     private let apiSession: URLSession = {
@@ -281,6 +282,75 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
         guard index >= 0, index < queue.count else { return }
         currentIndex = index
         let tr = queue[index]
+        let p = carDacPresets[activeDacIndex]
+        let dacPayload: [String: Any] = [
+            "preset": p.id,
+            "enabled": p.id != "flat",
+            "bands": p.bands,
+            "boost": p.boost,
+            "drc": p.drc,
+            "stereoWidth": p.width
+        ]
+
+        if pushNowPlaying {
+            let np = CPNowPlayingTemplate.shared
+            if interfaceController?.topTemplate !== np {
+                interfaceController?.pushTemplate(np, animated: true, completion: nil)
+            }
+        }
+
+        if tr.isOffline {
+            NNNativeAudioEngine.shared.playTrack([
+                "videoId": tr.id,
+                "url": "",
+                "fallbackUrl": "",
+                "title": tr.title,
+                "artist": tr.artist,
+                "artwork": tr.thumbnail,
+                "position": 0.0,
+                "duration": 0.0,
+                "rate": 1.0,
+                "dac": dacPayload
+            ])
+            return
+        }
+
+        // Zero-Server Direct-to-Edge CarPlay Playback (v6.8.3):
+        // When home server is offline, resolve Direct M4A / Audio HLS straight from Google Edge CDN
+        // with full 48kHz Hardware CoreAudio DAC intact (0% server dependency while driving!).
+        if serverOfflineMode {
+            let reqIdx = index
+            NNDirectYouTubeResolver.shared.resolve(videoId: tr.id, audioOnly: true) { [weak self] res in
+                DispatchQueue.main.async {
+                    guard let self = self, self.currentIndex == reqIdx else { return }
+                    let directM4a = (res?["directAudioUrl"] as? String) ?? ""
+                    let directHls = (res?["directAudioHlsUrl"] as? String) ?? ""
+                    let directMaster = (res?["directHlsUrl"] as? String) ?? ""
+                    let primary = (p.id != "flat" && !directM4a.isEmpty)
+                        ? directM4a
+                        : (!directHls.isEmpty ? directHls : (!directM4a.isEmpty ? directM4a : directMaster))
+                    let fallback = !directHls.isEmpty ? directHls : (!directM4a.isEmpty ? directM4a : directMaster)
+                    let durSec = Double((res?["durationSeconds"] as? Int) ?? 0)
+                    NNNativeAudioEngine.shared.playTrack([
+                        "videoId": tr.id,
+                        "url": primary,
+                        "fallbackUrl": fallback,
+                        "title": tr.title,
+                        "artist": tr.artist,
+                        "artwork": tr.thumbnail,
+                        "position": 0.0,
+                        "duration": durSec,
+                        "rate": 1.0,
+                        "forceDirectEdge": true,
+                        "dac": dacPayload
+                    ])
+                }
+            }
+            if index + 1 < queue.count, !queue[index + 1].isOffline {
+                NNDirectYouTubeResolver.shared.resolve(videoId: queue[index + 1].id, audioOnly: true) { _ in }
+            }
+            return
+        }
 
         let passTok = NNNativeAudioEngine.shared.persistedPassToken
         var qParts = ["quality=192"]
@@ -290,10 +360,9 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
             qParts.append("pass=\(passTok.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? passTok)")
         }
         let qStr = qParts.joined(separator: "&")
-        let primaryUrl = tr.isOffline ? "" : "https://sys.id.vn/api/music/download/\(tr.id)?\(qStr)"
-        let fallbackUrl = tr.isOffline ? "" : "https://sys.id.vn/api/hls-master/\(tr.id)?audio_only=1&\(qStr)"
+        let primaryUrl = "https://sys.id.vn/api/music/download/\(tr.id)?\(qStr)"
+        let fallbackUrl = "https://sys.id.vn/api/hls-master/\(tr.id)?audio_only=1&\(qStr)"
 
-        let p = carDacPresets[activeDacIndex]
         NNNativeAudioEngine.shared.playTrack([
             "videoId": tr.id,
             "url": primaryUrl,
@@ -304,22 +373,9 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
             "position": 0.0,
             "duration": 0.0,
             "rate": 1.0,
-            "dac": [
-                "preset": p.id,
-                "enabled": p.id != "flat",
-                "bands": p.bands,
-                "boost": p.boost,
-                "drc": p.drc,
-                "stereoWidth": p.width
-            ]
+            "dac": dacPayload
         ])
 
-        if pushNowPlaying {
-            let np = CPNowPlayingTemplate.shared
-            if interfaceController?.topTemplate !== np {
-                interfaceController?.pushTemplate(np, animated: true, completion: nil)
-            }
-        }
         // Pre-warm next track on server so transitions while driving are 0ms instant!
         if index + 1 < queue.count, !queue[index + 1].isOffline {
             prewarmTrackOnServer(videoId: queue[index + 1].id)
@@ -386,19 +442,136 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
         }
     }
 
+    // MARK: - Direct-to-Edge Zero-Server CarPlay Music Search (100% Server-Independent!)
+    private func extractYtText(_ obj: Any?) -> String {
+        if let s = obj as? String { return s.trimmingCharacters(in: .whitespacesAndNewlines) }
+        if let d = obj as? [String: Any] {
+            if let st = d["simpleText"] as? String { return st.trimmingCharacters(in: .whitespacesAndNewlines) }
+            if let runs = d["runs"] as? [[String: Any]] {
+                return runs.compactMap { $0["text"] as? String }.joined().trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return ""
+    }
+
+    private func walkExtractCarTracks(_ node: Any?, seen: inout Set<String>, out: inout [CarTrack], limit: Int) {
+        if out.count >= limit { return }
+        if let dict = node as? [String: Any] {
+            if let vr = dict["videoRenderer"] as? [String: Any],
+               let vid = vr["videoId"] as? String, vid.count == 11, !seen.contains(vid) {
+                let title = extractYtText(vr["title"])
+                if !title.isEmpty {
+                    let artist = extractYtText(vr["ownerText"]).isEmpty
+                        ? (extractYtText(vr["longBylineText"]).isEmpty ? "N&N Music" : extractYtText(vr["longBylineText"]))
+                        : extractYtText(vr["ownerText"])
+                    let dur = extractYtText(vr["lengthText"])
+                    var thumb = "https://i.ytimg.com/vi/\(vid)/hqdefault.jpg"
+                    if let thumbs = (vr["thumbnail"] as? [String: Any])?["thumbnails"] as? [[String: Any]],
+                       let u = (thumbs.last?["url"] as? String) ?? (thumbs.first?["url"] as? String), !u.isEmpty {
+                        thumb = u.hasPrefix("//") ? "https:\(u)" : u
+                    }
+                    seen.insert(vid)
+                    out.append(CarTrack(id: vid, title: title, artist: artist, thumbnail: thumb, duration: dur, isOffline: false))
+                }
+            }
+            for (_, v) in dict {
+                if out.count >= limit { break }
+                walkExtractCarTracks(v, seen: &seen, out: &out, limit: limit)
+            }
+        } else if let arr = node as? [Any] {
+            for el in arr {
+                if out.count >= limit { break }
+                walkExtractCarTracks(el, seen: &seen, out: &out, limit: limit)
+            }
+        }
+    }
+
+    private func directSearchCarTracks(query: String, limit: Int = 20, completion: @escaping ([CarTrack]) -> Void) {
+        let payload: [String: Any] = [
+            "context": [
+                "client": [
+                    "clientName": "WEB",
+                    "clientVersion": "2.20250101.00.00",
+                    "hl": "vi",
+                    "gl": "VN"
+                ]
+            ],
+            "query": "\(query) official audio music"
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: payload),
+              let bodyStr = String(data: data, encoding: .utf8) else {
+            completion([])
+            return
+        }
+        NNDirectYouTubeResolver.shared.directYouTubeApi(kind: "search", payloadJson: bodyStr) { [weak self] ok, _, text in
+            guard let self = self, ok,
+                  let raw = text.data(using: .utf8),
+                  let root = try? JSONSerialization.jsonObject(with: raw) else {
+                completion([])
+                return
+            }
+            var seen = Set<String>()
+            var out: [CarTrack] = []
+            self.walkExtractCarTracks(root, seen: &seen, out: &out, limit: limit)
+            completion(out)
+        }
+    }
+
+    private func loadMusicHomeDirectEdge() {
+        serverOfflineMode = true
+        let hasAuth = !NNNativeAudioEngine.shared.persistedPassToken.isEmpty || !NNNativeAudioEngine.shared.persistedCookiesHeader.isEmpty
+        guard hasAuth else {
+            DispatchQueue.main.async {
+                self.forYouTemplate?.emptyViewTitleVariants = ["Cần đăng nhập N&N trên iPhone"]
+                self.forYouTemplate?.emptyViewSubtitleVariants = ["Mở app N&N trên iPhone để đồng bộ tài khoản, hoặc chọn tab Offline"]
+            }
+            return
+        }
+        directSearchCarTracks(query: "nhạc trẻ việt nam hot nhất 2026", limit: 18) { [weak self] picks in
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                if !picks.isEmpty {
+                    self.forYouTemplate?.updateSections([
+                        self.makeTrackSection(header: "N&N Edge Độc Lập • Nghe trực tiếp", tracks: picks, includePlayAll: true)
+                    ])
+                } else {
+                    self.forYouTemplate?.emptyViewTitleVariants = ["Mất kết nối mạng"]
+                    self.forYouTemplate?.emptyViewSubtitleVariants = ["Hãy chọn tab Offline để nghe nhạc đã tải trên máy"]
+                }
+            }
+        }
+        directSearchCarTracks(query: "house in the trôi remix nonstop lái xe 2026", limit: 16) { [weak self] mixes in
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                if !mixes.isEmpty {
+                    self.chartsTemplate?.updateSections([
+                        self.makeTrackSection(header: "Mixset & Nonstop Lái Xe • Edge", tracks: mixes, includePlayAll: true)
+                    ])
+                }
+            }
+        }
+    }
+
     private func loadMusicHomeFromServer() {
         guard let req = makeAuthedRequest("https://sys.id.vn/api/music/home?mood=all") else { return }
         apiSession.dataTask(with: req) { [weak self] data, resp, _ in
-            guard let self = self,
-                  let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
-                  let data = data,
-                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            guard let self = self else { return }
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 401 || code == 403 {
                 DispatchQueue.main.async {
-                    self?.forYouTemplate?.emptyViewTitleVariants = ["Cần đăng nhập N&N trên iPhone"]
-                    self?.forYouTemplate?.emptyViewSubtitleVariants = ["Mở app N&N trên iPhone để đồng bộ tài khoản, hoặc chọn tab Offline"]
+                    self.forYouTemplate?.emptyViewTitleVariants = ["Cần đăng nhập N&N trên iPhone"]
+                    self.forYouTemplate?.emptyViewSubtitleVariants = ["Mở app N&N trên iPhone để đồng bộ tài khoản, hoặc chọn tab Offline"]
                 }
                 return
             }
+            guard (200...299).contains(code),
+                  let data = data,
+                  let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+                // Home server offline / 502 / 503 -> seamlessly switch CarPlay to 100% Direct-to-Edge!
+                self.loadMusicHomeDirectEdge()
+                return
+            }
+            self.serverOfflineMode = false
 
             if let mt = json["mediaToken"] as? String, !mt.isEmpty {
                 self.mediaToken = mt
@@ -477,22 +650,40 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
         detail.emptyViewTitleVariants = ["Đang tải \(genre.title)..."]
         interfaceController?.pushTemplate(detail, animated: true, completion: nil)
 
+        let loadDirectGenre = { [weak self] in
+            guard let self = self else { return }
+            self.serverOfflineMode = true
+            self.directSearchCarTracks(query: genre.query, limit: 20) { tracks in
+                DispatchQueue.main.async {
+                    if tracks.isEmpty {
+                        detail.emptyViewTitleVariants = ["Không tải được danh sách"]
+                    } else {
+                        detail.updateSections([self.makeTrackSection(header: "\(genre.subtitle) • Direct Edge", tracks: tracks, includePlayAll: true)])
+                    }
+                }
+            }
+        }
+        if serverOfflineMode {
+            loadDirectGenre()
+            return
+        }
         let qEnc = genre.query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-        guard let req = makeAuthedRequest("https://sys.id.vn/api/music/mix?q=\(qEnc)") else { return }
+        guard let req = makeAuthedRequest("https://sys.id.vn/api/music/mix?q=\(qEnc)") else {
+            loadDirectGenre()
+            return
+        }
         apiSession.dataTask(with: req) { [weak self] data, resp, _ in
             guard let self = self,
                   let http = resp as? HTTPURLResponse, (200...299).contains(http.statusCode),
                   let data = data,
                   let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-                DispatchQueue.main.async {
-                    detail.emptyViewTitleVariants = ["Không tải được danh sách"]
-                }
+                loadDirectGenre()
                 return
             }
             let tracks = self.parseTracks(from: json["items"] as? [[String: Any]])
             DispatchQueue.main.async {
                 if tracks.isEmpty {
-                    detail.emptyViewTitleVariants = ["Chưa có bài hát cho thể loại này"]
+                    loadDirectGenre()
                 } else {
                     detail.updateSections([self.makeTrackSection(header: genre.subtitle, tracks: tracks, includePlayAll: true)])
                 }

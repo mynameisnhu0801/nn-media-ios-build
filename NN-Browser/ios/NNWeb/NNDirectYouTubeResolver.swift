@@ -167,7 +167,7 @@ final class NNDirectYouTubeResolver {
         lock.unlock()
 
         fetchRemoteConfigFrom(urls: [
-            "https://sys.id.vn/api/client-config?v=682"
+            "https://sys.id.vn/api/client-config?v=683"
         ], index: 0)
     }
 

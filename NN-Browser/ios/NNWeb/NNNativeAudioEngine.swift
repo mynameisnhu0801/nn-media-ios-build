@@ -1052,10 +1052,19 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             onOfflineEvent?(["videoId": vid, "status": "error", "message": "URL tải không hợp lệ"])
             return
         }
+        let host = (url.host ?? "").lowercased()
+        let isGoogleDirect = (host == "googlevideo.com" || host.hasSuffix(".googlevideo.com"))
+        let customUA = ((dict["userAgent"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         var req = URLRequest(url: url)
-        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15", forHTTPHeaderField: "User-Agent")
-        if !cookiesHeader.isEmpty { req.setValue(cookiesHeader, forHTTPHeaderField: "Cookie") }
-        if !passToken.isEmpty { req.setValue(passToken, forHTTPHeaderField: "x-access-pass") }
+        req.setValue(
+            !customUA.isEmpty ? customUA : "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15",
+            forHTTPHeaderField: "User-Agent"
+        )
+        // NEVER send N&N cookies or access pass to third-party Google Edge CDN hosts!
+        if !isGoogleDirect {
+            if !cookiesHeader.isEmpty { req.setValue(cookiesHeader, forHTTPHeaderField: "Cookie") }
+            if !passToken.isEmpty { req.setValue(passToken, forHTTPHeaderField: "x-access-pass") }
+        }
 
         let task = downloadSession.downloadTask(with: req)
         activeTasks[vid] = task
@@ -1098,6 +1107,26 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             return
         }
         if let http = downloadTask.response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
+            let alreadyDirect = ((meta["_directRetry"] as? Bool) == true)
+                || ((downloadTask.originalRequest?.url?.host ?? "").lowercased().contains("googlevideo.com"))
+            if http.statusCode >= 500 && !alreadyDirect && vid.count == 11 {
+                // Zero-Server Offline Download Failover: home server is off -> download M4A directly from Google Edge!
+                NNDirectYouTubeResolver.shared.resolveDirectAudio(videoId: vid) { [weak self] directUrl, ua in
+                    guard let self = self else { return }
+                    if let du = directUrl, !du.isEmpty {
+                        var retryDict = meta
+                        retryDict["url"] = du
+                        if let u = ua, !u.isEmpty { retryDict["userAgent"] = u }
+                        retryDict["_directRetry"] = true
+                        DispatchQueue.main.async {
+                            self.downloadOffline(retryDict)
+                        }
+                    } else {
+                        self.onOfflineEvent?(["videoId": vid, "status": "error", "message": "Máy chủ trả mã lỗi \(http.statusCode)"])
+                    }
+                }
+                return
+            }
             onOfflineEvent?(["videoId": vid, "status": "error", "message": "Máy chủ trả mã lỗi \(http.statusCode)"])
             return
         }
