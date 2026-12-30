@@ -40,7 +40,8 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        configureBackgroundAudioSession()
+        // Configure category lazily without activating hardware audio session until playback begins
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
         application.beginReceivingRemoteControlEvents()
         NotificationCenter.default.addObserver(
             self,
@@ -105,16 +106,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func applicationDidEnterBackground(_ application: UIApplication) {
         if NNNativeAudioEngine.shared.isActive {
             NNNativeAudioEngine.shared.ensureRunningForBackground()
-        } else {
-            configureBackgroundAudioSession()
         }
     }
 
     func applicationWillEnterForeground(_ application: UIApplication) {
         if NNNativeAudioEngine.shared.isActive {
             NNNativeAudioEngine.shared.ensureRunningForBackground()
-        } else {
-            configureBackgroundAudioSession()
         }
     }
 

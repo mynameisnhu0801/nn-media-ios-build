@@ -129,6 +129,11 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
         didDisconnectInterfaceController interfaceController: CPInterfaceController
     ) {
         CPNowPlayingTemplate.shared.remove(self)
+        let rcc = MPRemoteCommandCenter.shared()
+        for (cmd, tok) in headlessRemoteTokens {
+            cmd.removeTarget(tok)
+        }
+        headlessRemoteTokens.removeAll()
         NNCarPlayBridge.shared.isCarPlayConnected = false
         NNCarPlayBridge.shared.hasActiveCarPlayQueue = false
         NNCarPlayBridge.shared.onRemoteNext = nil
@@ -233,41 +238,48 @@ final class NNCarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDeleg
         }
     }
 
+    private var headlessRemoteTokens: [(MPRemoteCommand, Any)] = []
+
     private func ensureHeadlessRemoteCommandsIfNeeded() {
+        guard headlessRemoteTokens.isEmpty else { return }
         // When user plugs into CarPlay while iPhone stays locked (BrowserViewController not loaded yet),
         // register clean MPRemoteCommandCenter targets so steering wheel buttons always respond!
         let rcc = MPRemoteCommandCenter.shared()
         if !rcc.playCommand.isEnabled {
             rcc.playCommand.isEnabled = true
-            rcc.playCommand.addTarget { _ in
+            let tok = rcc.playCommand.addTarget { _ in
                 if NNNativeAudioEngine.shared.isActive {
                     NNNativeAudioEngine.shared.resume()
                     return .success
                 }
                 return .commandFailed
             }
+            headlessRemoteTokens.append((rcc.playCommand, tok))
         }
         if !rcc.pauseCommand.isEnabled {
             rcc.pauseCommand.isEnabled = true
-            rcc.pauseCommand.addTarget { _ in
+            let tok = rcc.pauseCommand.addTarget { _ in
                 if NNNativeAudioEngine.shared.isActive {
                     NNNativeAudioEngine.shared.pause()
                     return .success
                 }
                 return .commandFailed
             }
+            headlessRemoteTokens.append((rcc.pauseCommand, tok))
         }
         if !rcc.nextTrackCommand.isEnabled {
             rcc.nextTrackCommand.isEnabled = true
-            rcc.nextTrackCommand.addTarget { [weak self] _ in
+            let tok = rcc.nextTrackCommand.addTarget { [weak self] _ in
                 return (self?.playNextTrack(manual: true) == true) ? .success : .commandFailed
             }
+            headlessRemoteTokens.append((rcc.nextTrackCommand, tok))
         }
         if !rcc.previousTrackCommand.isEnabled {
             rcc.previousTrackCommand.isEnabled = true
-            rcc.previousTrackCommand.addTarget { [weak self] _ in
+            let tok = rcc.previousTrackCommand.addTarget { [weak self] _ in
                 return (self?.playPrevTrack() == true) ? .success : .commandFailed
             }
+            headlessRemoteTokens.append((rcc.previousTrackCommand, tok))
         }
     }
 

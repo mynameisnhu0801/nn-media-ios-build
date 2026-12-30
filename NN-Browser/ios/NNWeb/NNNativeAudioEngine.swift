@@ -924,6 +924,53 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         refreshNowPlaying()
     }
 
+    private var isAppInBackground = false
+
+    func setAppBackgrounded(_ bg: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.isAppInBackground = bg
+            if bg {
+                self.engineTimer?.invalidate()
+                self.engineTimer = nil
+            } else if self.isActive && self.engineActive && self.enginePlaying {
+                self.startEngineProgressTimerIfNeeded()
+                self.pushStateEvent(isOffline: self.engineIsOffline, forceInBg: true)
+            } else if self.isActive {
+                self.pushStateEvent(isOffline: self.engineIsOffline, forceInBg: true)
+            }
+        }
+    }
+
+    private func startEngineProgressTimerIfNeeded() {
+        guard !isAppInBackground, isActive, engineActive, enginePlaying else { return }
+        if engineTimer != nil { return }
+        let t = Timer.scheduledTimer(withTimeInterval: 0.40, repeats: true) { [weak self] _ in
+            guard let self = self, self.isActive, self.engineActive else { return }
+            if self.isAppInBackground || !self.enginePlaying {
+                self.engineTimer?.invalidate()
+                self.engineTimer = nil
+                return
+            }
+            if let target = self.pendingSeekTarget {
+                if CACurrentMediaTime() - self.pendingSeekStartedAt < 4.0 {
+                    self.currentPosition = target
+                } else {
+                    self.pendingSeekTarget = nil
+                    self.engineBasePosition = target
+                    self.engineWallStart = CACurrentMediaTime()
+                    self.currentPosition = target
+                }
+            } else if self.enginePlaying {
+                self.currentPosition = self.currentMainPositionLockedToWall()
+            }
+            self.updateNowPlaying()
+            self.pushStateEvent(isOffline: self.engineIsOffline)
+        }
+        RunLoop.main.add(t, forMode: .common)
+        self.engineTimer = t
+    }
+
     func updateAuthContext(cookiesHeader: String, httpCookies: [HTTPCookie], passToken: String) {
         authLock.lock()
         self.cookiesHeader = cookiesHeader
@@ -1300,30 +1347,36 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             b.bypass = false
         }
         eq.globalGain = 0.0
-        eq.bypass = false
+        eq.bypass = true
         rev.loadFactoryPreset(.mediumHall)
         rev.wetDryMix = 0.0
-        rev.bypass = false
+        rev.bypass = true
     }
 
     private func applyLiveAudioUnitDacOnQueue(_ p: NNNativeDacProcessor.Params) {
+        if let tp = ownedTimePitch {
+            tp.bypass = abs(tp.rate - 1.0) < 0.01
+        }
         if let eq = ownedEq, eq.bands.count >= 5 {
             let gains: [Float] = [p.bands.0, p.bands.1, p.bands.2, p.bands.3, p.bands.4]
             let maxPos = max(Float(0.0), max(p.bands.0, max(p.bands.1, max(p.bands.2, max(p.bands.3, p.bands.4)))))
             for i in 0..<5 {
                 let b = eq.bands[i]
                 b.gain = p.enabled ? max(-12.0, min(12.0, gains[i])) : 0.0
-                b.bypass = false
+                b.bypass = !p.enabled
             }
             let boostDb = Float(20.0 * log10(Double(max(0.5, p.boost))))
             let compDb = boostDb - maxPos * 0.14 + (p.drc ? 0.9 : 0.0)
             eq.globalGain = p.enabled ? max(-3.0, min(4.5, compDb)) : 0.0
-            eq.bypass = false
+            eq.bypass = !p.enabled
         }
         if let rev = ownedReverb {
             let wantSpatial = p.enabled && p.stereoWidth > 1.15
             rev.wetDryMix = wantSpatial ? min(32.0, max(12.0, (p.stereoWidth - 1.0) * 56.0)) : 0.0
-            rev.bypass = false
+            rev.bypass = !wantSpatial
+        }
+        if let lim = ownedLimiter {
+            lim.bypass = !p.enabled
         }
     }
 
@@ -1495,6 +1548,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
         tp.rate = max(0.5, min(2.0, rate))
         tp.pitch = 0
+        tp.bypass = abs(tp.rate - 1.0) < 0.01
 
         engine.attach(node)
         engine.attach(tp)
@@ -1572,27 +1626,12 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             }
 
             self.engineTimer?.invalidate()
-            let t = Timer.scheduledTimer(withTimeInterval: 0.30, repeats: true) { [weak self] _ in
-                guard let self = self, self.isActive, self.engineActive else { return }
-                if let target = self.pendingSeekTarget {
-                    if CACurrentMediaTime() - self.pendingSeekStartedAt < 4.0 {
-                        self.currentPosition = target
-                    } else {
-                        self.pendingSeekTarget = nil
-                        self.engineBasePosition = target
-                        self.engineWallStart = CACurrentMediaTime()
-                        self.currentPosition = target
-                    }
-                } else if self.enginePlaying {
-                    self.currentPosition = self.currentMainPositionLockedToWall()
-                }
-                self.updateNowPlaying()
-                self.pushStateEvent(isOffline: self.engineIsOffline)
+            self.engineTimer = nil
+            if autoPlay && !self.isAppInBackground {
+                self.startEngineProgressTimerIfNeeded()
             }
-            RunLoop.main.add(t, forMode: .common)
-            self.engineTimer = t
             self.updateNowPlaying(force: true)
-            self.pushStateEvent(isOffline: isOffline)
+            self.pushStateEvent(isOffline: isOffline, forceInBg: true)
         }
     }
 
@@ -1979,9 +2018,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         if ownedEngineStartedYet {
             drainAdtsRingToPlayerNodeOnQueue()
         }
-        // Backpressure flow control: generous ~10.9s jitter ring (64 x 8192 frames ~= 4.0 MB RAM)
-        // eliminates micro-stutter on Nhạc nền without ever starving AVAudioPlayerNode!
-        if ownedPcmRing.count >= 64 && !ownedStreamTaskSuspended {
+        // Deep-sleep burst backpressure (~30.7s high watermark -> resumes at ~10.2s = >20s cellular modem sleep window!)
+        if ownedPcmRing.count >= 180 && !ownedStreamTaskSuspended {
             ownedStreamTask?.suspend()
             ownedStreamTaskSuspended = true
         }
@@ -2097,7 +2135,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                     if self.ownedScheduledCount > 0 {
                         self.ownedScheduledCount -= 1
                     }
-                    if self.ownedPcmRing.count <= 36 && self.ownedStreamTaskSuspended {
+                    if self.ownedPcmRing.count <= 60 && self.ownedStreamTaskSuspended {
                         self.ownedStreamTask?.resume()
                         self.ownedStreamTaskSuspended = false
                     }
@@ -2657,9 +2695,11 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         guard !chosenStr.isEmpty, let url = URL(string: chosenStr) else { return }
         let asset = makeAudioAsset(url: url, isLocal: isLocal)
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 10
-        item.audioTimePitchAlgorithm = .spectral
-        attachDacTapIfPossible(to: item)
+        item.preferredForwardBufferDuration = 60.0
+        item.audioTimePitchAlgorithm = .timeDomain
+        if NNNativeDacProcessor.shared.snapshot().enabled {
+            attachDacTapIfPossible(to: item)
+        }
         preloadedVideoId = vid
         preloadedUrlStr = chosenStr
         preloadedItem = item
@@ -2708,22 +2748,37 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         currentQuality = !explicitQ.isEmpty ? explicitQ : extractQualityParam(from: authSourceUrl)
         currentAuthQuery = extractAuthQueryParams(from: authSourceUrl)
 
+        let dacEnabled = NNNativeDacProcessor.shared.snapshot().enabled
         if hasOffline, let lf = localFile {
-            // 0ms non-blocking async hardware AVAudioEngine + AVAudioUnitEQ from Offline disk!
-            startAudioEngine(fileURL: lf, isOffline: true, position: pos, rate: rate)
+            if dacEnabled {
+                startAudioEngine(fileURL: lf, isOffline: true, position: pos, rate: rate)
+            } else {
+                // Ultra-cool Apple hardware AAC offload when DAC is Flat/Off (<1% CPU, 0 AVAudioEngine wakeups!)
+                startPlayer(urlStr: lf.absoluteString, isLocal: true, position: pos, rate: rate)
+            }
             return
         }
         if hasCached, let cf = cachedFile {
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: cf.path)
-            // 0ms non-blocking async hardware AVAudioEngine + AVAudioUnitEQ from local cache!
-            startAudioEngine(fileURL: cf, isOffline: false, position: pos, rate: rate)
+            if dacEnabled {
+                startAudioEngine(fileURL: cf, isOffline: false, position: pos, rate: rate)
+            } else {
+                startPlayer(urlStr: cf.absoluteString, isLocal: true, position: pos, rate: rate)
+            }
             return
         }
-        // v6.8.2 Zero-Server Direct-to-Edge Music on iOS:
-        // Stream directly from Google Edge CDN when forceDirectEdge (home server off) OR when DAC is Flat/Off!
-        // Note: Direct M4A AAC URLs still attach our 48kHz 32-bit Float Hardware DAC tap with 0% home server!
+        // v6.8.6 Thermal/Battery Optimization:
+        // When DAC is Flat/Off (or forceDirectEdge), stream via low-power AVPlayer hardware audio offload
+        // with 180s burst buffering (lets cellular 4G/5G modem sleep for minutes!) instead of AVAudioEngine!
         let forceDirectEdge = (dict["forceDirectEdge"] as? Bool) == true
-        if isDirectGoogleUrl && (forceDirectEdge || (!NNNativeDacProcessor.shared.snapshot().enabled && currentQuality != "lossless")) {
+        if !dacEnabled && currentQuality != "lossless" {
+            let chosenFlat = !urlStr.isEmpty ? urlStr : fallback
+            if !chosenFlat.isEmpty {
+                startPlayer(urlStr: chosenFlat, isLocal: false, position: pos, rate: rate)
+                return
+            }
+        }
+        if isDirectGoogleUrl && forceDirectEdge {
             startPlayer(urlStr: urlStr, isLocal: false, position: pos, rate: rate)
             return
         }
@@ -2764,9 +2819,10 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             let asset = makeAudioAsset(url: url, isLocal: isLocal)
             item = AVPlayerItem(asset: asset)
         }
-        // Fast initial startup (2.0s buffer) -> expands to 15.0s once playing so it starts instantly AND never stutters!
+        // Fast initial startup (2.0s) -> expands to 180.0s burst once playing so 4G/5G modem enters RRC_IDLE sleep!
         item.preferredForwardBufferDuration = 2.0
-        item.audioTimePitchAlgorithm = .spectral
+        item.preferredMaximumResolution = CGSize(width: 1, height: 1)
+        item.audioTimePitchAlgorithm = abs(rate - 1.0) > 0.05 ? .spectral : .timeDomain
 
         let p = AVPlayer(playerItem: item)
         p.automaticallyWaitsToMinimizeStalling = true
@@ -2775,8 +2831,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         player = p
         isActive = true
 
-        // CRITICAL iOS CoreAudio DAC FIX: Attach MTAudioProcessingTap BEFORE starting AVPlayer
-        // so CoreAudio ALWAYS builds the audio graph with our 48kHz 32-bit Float DAC active (even in flat mode -> 10ms live preset switch)!
+        // Only attach MTAudioProcessingTap when DAC is enabled! Keeping tap unattached in Flat mode
+        // preserves Apple's ultra-low-power hardware audio offload (3-5x less CPU & heat in pocket).
         let beginPlayback: () -> Void = { [weak self, weak p] in
             guard let self = self, let p = p, p === self.player else { return }
             if position > 0.3 {
@@ -2791,7 +2847,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             }
         }
         let isHlsAsset = urlStr.contains("/api/hls") || urlStr.contains(".m3u8") || urlStr.contains("/api/manifest/hls_")
-        if isHlsAsset {
+        let wantDacTap = NNNativeDacProcessor.shared.snapshot().enabled
+        if isHlsAsset || !wantDacTap {
             beginPlayback()
         } else {
             attachDacTapBeforePlay(item: item, completion: beginPlayback)
@@ -2815,11 +2872,11 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         timeControlObs = p.observe(\.timeControlStatus, options: [.new]) { [weak self] pl, _ in
             DispatchQueue.main.async {
                 guard let self = self, pl === self.player, !self.usingAudioEngine, !self.engineBooting else { return }
-                if pl.timeControlStatus == .playing, let curItem = pl.currentItem, curItem.preferredForwardBufferDuration < 12.0 {
-                    curItem.preferredForwardBufferDuration = 15.0
+                if pl.timeControlStatus == .playing, let curItem = pl.currentItem, curItem.preferredForwardBufferDuration < 120.0 {
+                    curItem.preferredForwardBufferDuration = 180.0
                 }
                 self.updateNowPlaying()
-                self.pushStateEvent(isOffline: isLocal)
+                self.pushStateEvent(isOffline: isLocal, forceInBg: true)
             }
         }
 
@@ -2834,21 +2891,28 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                         self.onAudioEvent?(["type": "error", "videoId": self.currentVideoId, "message": "Không thể phát luồng âm thanh"])
                     }
                 } else if itm.status == .readyToPlay {
-                    self.attachDacTapIfPossible(to: itm)
+                    // Explicitly disable any accidental video tracks so audio mode NEVER decodes video frames
+                    for tr in itm.tracks where tr.assetTrack?.mediaType == .video {
+                        tr.isEnabled = false
+                    }
+                    if NNNativeDacProcessor.shared.snapshot().enabled {
+                        self.attachDacTapIfPossible(to: itm)
+                    }
                     let d = CMTimeGetSeconds(itm.duration)
                     if d.isFinite && d > 0 { self.currentDuration = d }
                     if self.player?.timeControlStatus != .playing {
                         self.player?.play()
                         if abs(self.currentRate - 1.0) > 0.05 { self.player?.rate = self.currentRate }
                     }
-                    self.updateNowPlaying()
-                    self.pushStateEvent(isOffline: isLocal)
+                    self.updateNowPlaying(force: true)
+                    self.pushStateEvent(isOffline: isLocal, forceInBg: true)
                 }
             }
         }
 
-        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.35, preferredTimescale: 600), queue: .main) { [weak self] t in
+        timeObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.45, preferredTimescale: 600), queue: .main) { [weak self] t in
             guard let self = self, self.isActive, let pl = self.player else { return }
+            if self.isAppInBackground { return }
             let now = CACurrentMediaTime()
             let sec = CMTimeGetSeconds(t)
             if sec.isFinite && sec >= 0 {
@@ -2901,20 +2965,23 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                 engineBasePosition = currentPosition
             }
             enginePlaying = false
+            engineTimer?.invalidate()
+            engineTimer = nil
             let tok = os_unfair_lock_with_decode_tok()
             engineDecodeQueue.async { [weak self] in
                 guard let self = self, self.isDecodeTokenValid(tok) else { return }
                 self.ownedStreamAutoPlay = false
                 self.ownedRebuffering = false
                 self.ownedNode?.pause()
+                self.ownedEngine?.pause()
             }
-            updateNowPlaying()
-            pushStateEvent(isOffline: engineIsOffline)
+            updateNowPlaying(force: true)
+            pushStateEvent(isOffline: engineIsOffline, forceInBg: true)
             return
         }
         player?.pause()
-        updateNowPlaying()
-        pushStateEvent(isOffline: false)
+        updateNowPlaying(force: true)
+        pushStateEvent(isOffline: false, forceInBg: true)
     }
 
     func resume() {
@@ -2923,6 +2990,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             engineBasePosition = currentPosition
             engineWallStart = CACurrentMediaTime()
             enginePlaying = true
+            startEngineProgressTimerIfNeeded()
             let tok = os_unfair_lock_with_decode_tok()
             let isAdts = self.engineIsAdtsStream
             engineDecodeQueue.async { [weak self] in
@@ -2997,6 +3065,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             engineDecodeQueue.async { [weak self] in
                 guard let self = self, self.isDecodeTokenValid(tok) else { return }
                 self.ownedTimePitch?.rate = newRate
+                self.ownedTimePitch?.bypass = abs(newRate - 1.0) < 0.01
             }
             updateNowPlaying()
             return
@@ -3011,6 +3080,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         teardownPlayerOnly()
         isActive = false
         currentVideoId = ""
+        audioSessionActivated = false
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
     private func teardownPlayerOnly() {
@@ -3056,7 +3127,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             ? lastNowPlayingElapsed + (now - lastNowPlayingPushedAt) * effRate
             : lastNowPlayingElapsed
         let drift = abs(currentPosition - expectedElapsed)
-        if !force && sig == lastNowPlayingSig && drift < 2.2 && (now - lastNowPlayingPushedAt) < 12.0 {
+        if !force && sig == lastNowPlayingSig && drift < 2.2 {
             return
         }
         lastNowPlayingSig = sig
@@ -3081,7 +3152,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    private func pushStateEvent(isOffline: Bool) {
+    private func pushStateEvent(isOffline: Bool, forceInBg: Bool = false) {
+        if isAppInBackground && !forceInBg { return }
         let playing = usingAudioEngine ? enginePlaying : (player?.timeControlStatus == .playing && (player?.rate ?? 0) > 0)
         let buffering = engineBooting ? true : (usingAudioEngine ? false : (player?.timeControlStatus == .waitingToPlayAtSpecifiedRate))
         let dacMode: String

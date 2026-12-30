@@ -101,9 +101,21 @@ final class NNNativeVideoPlayerView: UIView {
             || host == "sys.id.vn"
     }
 
+    private var savedMaxHeight: Int = 1080
+    private var isBackgrounded: Bool = false
+
     func detachLayerForBackground() {
         guard isActiveSession, let p = player else { return }
+        isBackgrounded = true
         configureAudioSession()
+        if let itm = playerItem {
+            itm.preferredMaximumResolution = CGSize(width: 1, height: 1)
+            itm.preferredPeakBitRate = 192_000
+            itm.preferredForwardBufferDuration = 120.0
+            for tr in itm.tracks where tr.assetTrack?.mediaType == .video {
+                tr.isEnabled = false
+            }
+        }
         videoLayer.player = nil
         if pendingAutoPlay && p.timeControlStatus == .paused {
             p.playImmediately(atRate: desiredRate)
@@ -112,10 +124,20 @@ final class NNNativeVideoPlayerView: UIView {
 
     func reattachLayerForForeground() {
         guard isActiveSession, let p = player else { return }
+        isBackgrounded = false
+        if let itm = playerItem {
+            for tr in itm.tracks where tr.assetTrack?.mediaType == .video {
+                tr.isEnabled = true
+            }
+            itm.preferredPeakBitRate = 0
+            applyResolutionCap(to: itm, maxHeight: savedMaxHeight)
+            itm.preferredForwardBufferDuration = 15.0
+        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         videoLayer.player = p
         CATransaction.commit()
+        emitState(eventType: "timeupdate")
     }
 
     func load(
@@ -150,9 +172,10 @@ final class NNNativeVideoPlayerView: UIView {
 
         let asset = AVURLAsset(url: url)
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 12.0
-        item.audioTimePitchAlgorithm = .spectral
+        item.preferredForwardBufferDuration = 15.0
+        item.audioTimePitchAlgorithm = abs(desiredRate - 1.0) > 0.05 ? .spectral : .timeDomain
         item.canUseNetworkResourcesForLiveStreamingWhilePaused = false
+        savedMaxHeight = maxHeight
         applyResolutionCap(to: item, maxHeight: maxHeight)
 
         let p = AVPlayer(playerItem: item)
@@ -247,11 +270,11 @@ final class NNNativeVideoPlayerView: UIView {
             self.emitState(eventType: "waiting")
         }
 
-        let interval = CMTime(seconds: 0.25, preferredTimescale: 600)
+        let interval = CMTime(seconds: 0.35, preferredTimescale: 600)
         timeObserver = p.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] _ in
-            guard let self = self, self.activeSessionToken == token else { return }
+            guard let self = self, self.activeSessionToken == token, !self.isBackgrounded else { return }
             let now = Date().timeIntervalSince1970
-            if now - self.lastTickEmitAt < 0.18 { return }
+            if now - self.lastTickEmitAt < 0.25 { return }
             self.lastTickEmitAt = now
             self.emitState(eventType: "timeupdate")
         }
@@ -348,6 +371,7 @@ final class NNNativeVideoPlayerView: UIView {
     }
 
     func setMaxHeight(_ maxHeight: Int) {
+        savedMaxHeight = maxHeight
         guard let item = playerItem else { return }
         applyResolutionCap(to: item, maxHeight: maxHeight)
     }

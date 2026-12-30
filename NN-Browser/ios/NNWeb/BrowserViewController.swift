@@ -773,28 +773,37 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     @objc private func appDidEnterBackground() {
         persistOpenTabs()
-        acquireMediaBackgroundTask(seconds: 24.0)
+        NNNativeAudioEngine.shared.setAppBackgrounded(true)
+        let hasActiveMedia = NNNativeAudioEngine.shared.isActive
+            || (nativeVideoView?.isActive == true)
+            || bgAudioActive
+            || currentMediaPlaying
+            || currentMediaWantPlay
+        if hasActiveMedia {
+            acquireMediaBackgroundTask(seconds: 24.0)
+        }
+        // Always suspend WebView UI animations, timers & SSE immediately when locked to prevent WKWebView thermal drain!
+        mediaWebView?.evaluateJavaScript("window.__nnOnAppBackground&&window.__nnOnAppBackground();")
         if NNNativeAudioEngine.shared.isActive {
             mediaWebView?.evaluateJavaScript("window.__nnFinalizeVideoTeardownForLock&&window.__nnFinalizeVideoTeardownForLock();")
             NNNativeAudioEngine.shared.ensureRunningForBackground()
         } else if let nv = nativeVideoView, nv.isActive {
             nv.detachLayerForBackground()
-            updateNowPlayingCenter()
+            updateNowPlayingCenter(force: true)
         } else if bgAudioActive {
             ensurePlaybackAudioSession(force: false)
             if let p = bgAudioPlayer, currentMediaWantPlay, p.timeControlStatus == .paused {
                 p.play()
                 if abs(currentMediaRate - 1.0) > 0.05 { p.rate = currentMediaRate }
             }
-            updateNowPlayingCenter()
+            updateNowPlayingCenter(force: true)
         } else if (currentMediaPlaying || currentMediaWantPlay) && (!currentMediaAudioUrl.isEmpty || !currentMediaFallbackAudioUrl.isEmpty) {
             handoffToNativeBgAudioIfNeeded()
-        } else {
-            mediaWebView?.evaluateJavaScript("window.__nnOnAppBackground&&window.__nnOnAppBackground();")
         }
     }
 
     @objc private func appWillEnterForeground() {
+        NNNativeAudioEngine.shared.setAppBackgrounded(false)
         if NNNativeAudioEngine.shared.isActive {
             // Native Audio Engine runs continuously across lock/unlock — zero reload, zero teardown!
             mediaWebView?.evaluateJavaScript("window.__nnOnAppForeground&&window.__nnOnAppForeground();")
@@ -1142,13 +1151,18 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
 
     private func setupNativeAudioEngineCallbacks() {
         NNNativeAudioEngine.shared.onAudioEvent = { [weak self] evt in
-            guard let self = self,
-                  let data = try? JSONSerialization.data(withJSONObject: evt),
-                  let json = String(data: data, encoding: .utf8) else { return }
+            guard let self = self else { return }
+            let evType = (evt["type"] as? String) ?? ""
             DispatchQueue.main.async {
-                if self.outageInProgress, (evt["type"] as? String) == "ended", !self.outageOfflineTracks.isEmpty {
+                if self.outageInProgress, evType == "ended", !self.outageOfflineTracks.isEmpty {
                     self.outagePlayNextOfflineTapped()
                 }
+                // Never wake WKWebView/WebContent in background for periodic "state" ticks!
+                if UIApplication.shared.applicationState == .background && evType == "state" {
+                    return
+                }
+                guard let data = try? JSONSerialization.data(withJSONObject: evt),
+                      let json = String(data: data, encoding: .utf8) else { return }
                 self.mediaWebView?.evaluateJavaScript("window.__nnNativeAudioEvent&&window.__nnNativeAudioEvent(\(json));")
             }
         }
@@ -1586,7 +1600,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             ? lastNowPlayingElapsed + (now - lastNowPlayingPushedAt) * effectiveRate
             : lastNowPlayingElapsed
         let drift = abs(livePos - expectedElapsed)
-        if !force && sig == lastNowPlayingSig && drift < 2.2 && (now - lastNowPlayingPushedAt) < 12.0 {
+        if !force && sig == lastNowPlayingSig && drift < 2.2 {
             return
         }
         lastNowPlayingSig = sig
@@ -3184,14 +3198,18 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         nv.translatesAutoresizingMaskIntoConstraints = false
         nv.onEvent = { [weak self] evt in
             guard let self = self else { return }
-            if (evt["type"] as? String) == "error" {
+            let evType = (evt["type"] as? String) ?? ""
+            if evType == "error" {
                 self.nativeVideoVisualRequested = false
                 self.setMediaWebViewTransparent(false)
             }
-            guard let data = try? JSONSerialization.data(withJSONObject: evt),
-                  let rawJson = String(data: data, encoding: .utf8) else { return }
-            let jsonStr = self.escapeJsonForJsEval(rawJson)
             DispatchQueue.main.async {
+                if UIApplication.shared.applicationState == .background && evType == "timeupdate" {
+                    return
+                }
+                guard let data = try? JSONSerialization.data(withJSONObject: evt),
+                      let rawJson = String(data: data, encoding: .utf8) else { return }
+                let jsonStr = self.escapeJsonForJsEval(rawJson)
                 self.mediaWebView?.evaluateJavaScript("window.__nnNativeVideoEvent && window.__nnNativeVideoEvent(\(jsonStr));", completionHandler: nil)
             }
         }

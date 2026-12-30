@@ -398,7 +398,7 @@ enum AdBlockRules {
           }
           document.addEventListener('loadedmetadata', scanFrameVideos, true);
           document.addEventListener('play', scanFrameVideos, true);
-          setInterval(scanFrameVideos, 2500);
+          setInterval(function(){ if (!document.hidden) scanFrameVideos(); }, 4000);
         })();
         """
     }
@@ -575,14 +575,13 @@ enum AdBlockRules {
                 skipVideoAds();
               }catch(e){}
             }
-            cleanAds();setTimeout(cleanAds,400);setTimeout(cleanAds,1200);setTimeout(cleanAds,2500);setTimeout(cleanAds,5000);
-            setInterval(cleanAds, 1800);
-            setInterval(skipVideoAds, 1000);
+            cleanAds();setTimeout(cleanAds,400);setTimeout(cleanAds,1200);setTimeout(cleanAds,2500);
+            setInterval(function(){if(!document.hidden)skipVideoAds();}, 2000);
             if(typeof MutationObserver==='function'&&document.body){
               var tmr=null;
               new MutationObserver(function(){
-                if(tmr)return;
-                tmr=setTimeout(function(){tmr=null;cleanAds();},500);
+                if(document.hidden||tmr)return;
+                tmr=setTimeout(function(){tmr=null;if(!document.hidden)cleanAds();},700);
               }).observe(document.body,{childList:true,subtree:true});
             }
           }
@@ -623,7 +622,7 @@ enum AdBlockRules {
               });
             }
             enforceInline();
-            setInterval(enforceInline, 1200);
+            setInterval(function(){if(!document.hidden)enforceInline();}, 2500);
 
             function findVideoAt(x, y){
               var vids = document.querySelectorAll('video');
@@ -689,7 +688,7 @@ enum AdBlockRules {
                 var diff = Math.round(nt - startT);
                 postNative({
                   type: 'cc_hud_show',
-                  icon: diff >= 0 ? '⏩' : '⏪',
+                  icon: diff >= 0 ? 'ff' : 'rw',
                   text: (diff >= 0 ? '+' : '') + diff + 's • ' + fmtT(nt) + ' / ' + fmtT(dur),
                   progress: dur > 0 ? (nt / dur) : 0
                 });
@@ -714,13 +713,13 @@ enum AdBlockRules {
                 var dur = isFinite(v.duration) && v.duration > 0 ? v.duration : 99999;
                 if (ratio < 0.38) {
                   v.currentTime = Math.max(0, (v.currentTime || 0) - 10);
-                  postNative({ type: 'cc_hud_flash', icon: '⏪', text: '-10s' });
+                  postNative({ type: 'cc_hud_flash', icon: 'rw', text: '-10s' });
                 } else if (ratio > 0.62) {
                   v.currentTime = Math.min(dur, (v.currentTime || 0) + 10);
-                  postNative({ type: 'cc_hud_flash', icon: '⏩', text: '+10s' });
+                  postNative({ type: 'cc_hud_flash', icon: 'ff', text: '+10s' });
                 } else {
-                  if (v.paused) { v.play().catch(function(){}); postNative({ type: 'cc_hud_flash', icon: '▶', text: 'Phát' }); }
-                  else { v.pause(); postNative({ type: 'cc_hud_flash', icon: '⏸', text: 'Tạm dừng' }); }
+                  if (v.paused) { v.play().catch(function(){}); postNative({ type: 'cc_hud_flash', icon: 'play', text: 'Phát' }); }
+                  else { v.pause(); postNative({ type: 'cc_hud_flash', icon: 'pause', text: 'Tạm dừng' }); }
                 }
               } else {
                 lastTapTs = now; lastTapX = ct;
@@ -755,7 +754,6 @@ enum AdBlockRules {
               lastFsState = false;
               postNative({ type: 'cc_fullscreen_change', active: false, vertical: false });
             }, true);
-            setInterval(checkFsState, 600);
           })();
         })();
         """
