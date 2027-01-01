@@ -851,13 +851,6 @@ final class CocCocVideoPlayerController: UIViewController {
             pip.startPictureInPicture()
         }
     }
-}
-
-extension CocCocVideoPlayerController: AVPictureInPictureControllerDelegate {
-    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
-        completionHandler(true)
-    }
-}
 
     @objc private func lockTapped() {
         isLocked.toggle()
@@ -907,5 +900,11 @@ extension CocCocVideoPlayerController: AVPictureInPictureControllerDelegate {
             return String(format: "%d:%02d:%02d", h, m, s)
         }
         return String(format: "%02d:%02d", m, s)
+    }
+}
+
+extension CocCocVideoPlayerController: AVPictureInPictureControllerDelegate {
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
     }
 }
