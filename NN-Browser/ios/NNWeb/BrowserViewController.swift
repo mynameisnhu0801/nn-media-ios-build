@@ -846,7 +846,9 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
             mediaWebView?.evaluateJavaScript("window.__nnFinalizeVideoTeardownForLock&&window.__nnFinalizeVideoTeardownForLock();")
             NNNativeAudioEngine.shared.ensureRunningForBackground()
         } else if let nv = nativeVideoView, nv.isActive {
-            nv.detachLayerForBackground()
+            if !nv.shouldPreserveLayerForPip() {
+                nv.detachLayerForBackground()
+            }
             updateNowPlayingCenter(force: true)
         } else if bgAudioActive {
             ensurePlaybackAudioSession(force: false)
@@ -863,7 +865,12 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     @objc private func appWillEnterForeground() {
         NNNativeAudioEngine.shared.setAppBackgrounded(false)
         if NNNativeAudioEngine.shared.isActive {
-            // Native Audio Engine runs continuously across lock/unlock — zero reload, zero teardown!
+            // Push atomic live snapshot (pos + playing + title/artist/artwork) synchronously BEFORE __nnOnAppForeground
+            let snap = NNNativeAudioEngine.shared.currentSnapshotEvent()
+            if let data = try? JSONSerialization.data(withJSONObject: snap),
+               let json = String(data: data, encoding: .utf8) {
+                mediaWebView?.evaluateJavaScript("window.__nnNativeAudioEvent&&window.__nnNativeAudioEvent(\(json));")
+            }
             mediaWebView?.evaluateJavaScript("window.__nnOnAppForeground&&window.__nnOnAppForeground();")
             return
         }

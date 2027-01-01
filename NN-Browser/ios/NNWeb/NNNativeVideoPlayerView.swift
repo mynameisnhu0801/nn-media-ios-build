@@ -1,12 +1,13 @@
 import UIKit
 import AVFoundation
+import AVKit
 
-/// Hardware-Accelerated Native AVPlayer Under-Glass Video Engine for iOS (v6.6.0).
+/// Hardware-Accelerated Native AVPlayer Under-Glass Video Engine for iOS (v6.9.0).
 /// - Renders directly behind a transparent WKWebView (`mediaWebView`) inside `workspaceHost` so
 ///   100% of N&N's proprietary Liquid Glass UI, gestures, SponsorBlock, chapters, and overlays stay untouched on top.
 /// - Connects DIRECTLY from iPhone -> Google Edge CDN (`*.googlevideo.com`) with 0 bytes through `sys.id.vn`!
-/// - Zero-leak observer lifecycle + 4.5s startup watchdog with seamless automatic fallback to WebView/server if needed.
-final class NNNativeVideoPlayerView: UIView {
+/// - Supports automatic system Picture-in-Picture when swiping home (iOS 14.2+) + zero-leak lifecycle!
+final class NNNativeVideoPlayerView: UIView, AVPictureInPictureControllerDelegate {
 
     var onEvent: (([String: Any]) -> Void)?
 
@@ -14,6 +15,8 @@ final class NNNativeVideoPlayerView: UIView {
     private var playerItem: AVPlayerItem?
     private let videoLayer = AVPlayerLayer()
     private let videoContainer = UIView()
+    private var pipController: AVPictureInPictureController?
+    private(set) var isPipActive: Bool = false
 
     private var timeObserver: Any?
     private var statusObs: NSKeyValueObservation?
@@ -85,6 +88,25 @@ final class NNNativeVideoPlayerView: UIView {
         return p.timeControlStatus == .playing || p.rate > 0.01
     }
 
+    func shouldPreserveLayerForPip() -> Bool {
+        if isPipActive { return true }
+        return isActiveSession && !isHidden && isPlaying && pipController != nil && AVPictureInPictureController.isPictureInPictureSupported()
+    }
+
+    func pictureInPictureControllerDidStartPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        isPipActive = true
+        emitState(eventType: "pip_start")
+    }
+
+    func pictureInPictureControllerDidStopPictureInPicture(_ pictureInPictureController: AVPictureInPictureController) {
+        isPipActive = false
+        emitState(eventType: "pip_stop")
+    }
+
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+
     static func isAllowedUrl(_ raw: String) -> Bool {
         if raw.isEmpty || raw.contains("\\") { return false }
         if raw.unicodeScalars.contains(where: { $0.value <= 0x20 }) { return false }
@@ -106,6 +128,12 @@ final class NNNativeVideoPlayerView: UIView {
 
     func detachLayerForBackground() {
         guard isActiveSession, let p = player else { return }
+        if shouldPreserveLayerForPip() {
+            // Keep AVPlayerLayer & video tracks 100% alive so iOS smoothly auto-starts floating PiP on Home swipe!
+            configureAudioSession()
+            isBackgrounded = true
+            return
+        }
         isBackgrounded = true
         configureAudioSession()
         if let itm = playerItem {
@@ -190,6 +218,14 @@ final class NNNativeVideoPlayerView: UIView {
         self.playerItem = item
         self.player = p
         videoLayer.player = p
+        if AVPictureInPictureController.isPictureInPictureSupported() {
+            let pip = AVPictureInPictureController(playerLayer: videoLayer)
+            pip?.delegate = self
+            if #available(iOS 14.2, *) {
+                pip?.canStartPictureInPictureAutomaticallyFromInline = true
+            }
+            pipController = pip
+        }
         videoContainer.isHidden = !initiallyVisible
         isHidden = !initiallyVisible
 
@@ -430,6 +466,9 @@ final class NNNativeVideoPlayerView: UIView {
         failObs = nil
         if let o = stallObs { NotificationCenter.default.removeObserver(o) }
         stallObs = nil
+        pipController?.delegate = nil
+        pipController = nil
+        isPipActive = false
         player?.pause()
         player?.replaceCurrentItem(with: nil)
         videoLayer.player = nil

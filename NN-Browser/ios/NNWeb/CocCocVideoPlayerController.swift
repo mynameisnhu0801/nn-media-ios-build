@@ -234,6 +234,10 @@ final class CocCocVideoPlayerController: UIViewController {
 
         if AVPictureInPictureController.isPictureInPictureSupported() {
             pipController = AVPictureInPictureController(playerLayer: playerLayer)
+            pipController?.delegate = self
+            if #available(iOS 14.2, *) {
+                pipController?.canStartPictureInPictureAutomaticallyFromInline = true
+            }
         }
 
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
@@ -847,6 +851,13 @@ final class CocCocVideoPlayerController: UIViewController {
             pip.startPictureInPicture()
         }
     }
+}
+
+extension CocCocVideoPlayerController: AVPictureInPictureControllerDelegate {
+    func pictureInPictureController(_ pictureInPictureController: AVPictureInPictureController, restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(true)
+    }
+}
 
     @objc private func lockTapped() {
         isLocked.toggle()

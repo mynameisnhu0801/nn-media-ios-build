@@ -932,19 +932,83 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
     private var isAppInBackground = false
 
+    func currentLivePosition() -> Double {
+        if usingAudioEngine {
+            if enginePlaying {
+                return currentMainPositionLockedToWall()
+            }
+            return currentPosition
+        }
+        if let p = player {
+            let t = CMTimeGetSeconds(p.currentTime())
+            if t.isFinite && t >= 0 {
+                return t
+            }
+        }
+        return currentPosition
+    }
+
+    func currentSnapshotEvent() -> [String: Any] {
+        let livePos = currentLivePosition()
+        currentPosition = livePos
+        if let itm = player?.currentItem {
+            let d = CMTimeGetSeconds(itm.duration)
+            if d.isFinite && d > 0 { currentDuration = d }
+        }
+        let playing = usingAudioEngine ? enginePlaying : (player?.timeControlStatus == .playing && (player?.rate ?? 0) > 0)
+        let buffering = engineBooting ? true : (usingAudioEngine ? false : (player?.timeControlStatus == .waitingToPlayAtSpecifiedRate))
+        let dacMode: String
+        if usingAudioEngine {
+            dacMode = "hardware_eq"
+        } else if engineBooting || cachingVideoIds.contains(currentVideoId) {
+            dacMode = "buffering_dac"
+        } else {
+            dacMode = "avplayer"
+        }
+        let dacSnap = NNNativeDacProcessor.shared.snapshot()
+        return [
+            "type": "state",
+            "videoId": currentVideoId,
+            "title": currentTitle,
+            "artist": currentArtist,
+            "artwork": currentArtworkUrl,
+            "playing": playing,
+            "buffering": buffering,
+            "currentTime": livePos,
+            "duration": currentDuration,
+            "rate": Double(currentRate),
+            "isOffline": engineIsOffline,
+            "dacTapActive": usingAudioEngine || NNNativeDacProcessor.shared.isTapActive,
+            "dacMode": dacMode,
+            "dacPreset": dacSnap.enabled ? dacSnap.preset : "flat",
+            "dacError": lastEngineError,
+            "underruns": lastReportedUnderruns,
+            "reconnects": lastReportedReconnects,
+            "isSnapshot": true
+        ]
+    }
+
     func setAppBackgrounded(_ bg: Bool) {
-        DispatchQueue.main.async { [weak self] in
+        let apply = { [weak self] in
             guard let self = self else { return }
             self.isAppInBackground = bg
             if bg {
                 self.engineTimer?.invalidate()
                 self.engineTimer = nil
-            } else if self.isActive && self.engineActive && self.enginePlaying {
-                self.startEngineProgressTimerIfNeeded()
-                self.pushStateEvent(isOffline: self.engineIsOffline, forceInBg: true)
             } else if self.isActive {
-                self.pushStateEvent(isOffline: self.engineIsOffline, forceInBg: true)
+                // Sync LIVE position immediately BEFORE emitting snapshot so foreground UI never snaps/jumps!
+                self.currentPosition = self.currentLivePosition()
+                if self.engineActive && self.enginePlaying {
+                    self.startEngineProgressTimerIfNeeded()
+                }
+                self.updateNowPlaying(force: true)
+                self.onAudioEvent?(self.currentSnapshotEvent())
             }
+        }
+        if Thread.isMainThread {
+            apply()
+        } else {
+            DispatchQueue.main.async(execute: apply)
         }
     }
 
@@ -2999,6 +3063,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             pushStateEvent(isOffline: engineIsOffline, forceInBg: true)
             return
         }
+        currentPosition = currentLivePosition()
         player?.pause()
         updateNowPlaying(force: true)
         pushStateEvent(isOffline: false, forceInBg: true)
@@ -3031,6 +3096,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             pushStateEvent(isOffline: engineIsOffline)
             return
         }
+        currentPosition = currentLivePosition()
         player?.play()
         if abs(currentRate - 1.0) > 0.05 { player?.rate = currentRate }
         updateNowPlaying()
@@ -3178,32 +3244,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
     private func pushStateEvent(isOffline: Bool, forceInBg: Bool = false) {
         if isAppInBackground && !forceInBg { return }
-        let playing = usingAudioEngine ? enginePlaying : (player?.timeControlStatus == .playing && (player?.rate ?? 0) > 0)
-        let buffering = engineBooting ? true : (usingAudioEngine ? false : (player?.timeControlStatus == .waitingToPlayAtSpecifiedRate))
-        let dacMode: String
-        if usingAudioEngine {
-            dacMode = "hardware_eq"
-        } else if engineBooting || cachingVideoIds.contains(currentVideoId) {
-            dacMode = "buffering_dac"
-        } else {
-            dacMode = "avplayer"
-        }
-        let dacSnap = NNNativeDacProcessor.shared.snapshot()
-        onAudioEvent?([
-            "type": "state",
-            "videoId": currentVideoId,
-            "playing": playing,
-            "buffering": buffering,
-            "currentTime": currentPosition,
-            "duration": currentDuration,
-            "rate": Double(currentRate),
-            "isOffline": isOffline,
-            "dacTapActive": usingAudioEngine || NNNativeDacProcessor.shared.isTapActive,
-            "dacMode": dacMode,
-            "dacPreset": dacSnap.enabled ? dacSnap.preset : "flat",
-            "dacError": lastEngineError,
-            "underruns": lastReportedUnderruns,
-            "reconnects": lastReportedReconnects
-        ])
+        var ev = currentSnapshotEvent()
+        ev["isOffline"] = isOffline
+        ev["isSnapshot"] = false
+        onAudioEvent?(ev)
     }
 }
