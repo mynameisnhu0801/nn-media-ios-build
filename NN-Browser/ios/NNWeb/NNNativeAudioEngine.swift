@@ -568,6 +568,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     private var enginePlaying: Bool = false
     private var engineBooting: Bool = false
     private var engineActive: Bool = false
+    private var wantsPlayback: Bool = false
+    private var stallRetryCount: Int = 0
     private var engineIsOffline: Bool = false
     private var engineIsAdtsStream: Bool = false
     private var currentQuality: String = "192"
@@ -720,7 +722,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     /// Apple HIG Audio Route Intelligence: pauses cleanly when AirPods/headphones disconnect
-    /// and re-locks 48kHz hardware session on Bluetooth/CarPlay/Wired DAC switches.
+    /// (even during engineBooting or buffering!) and re-locks hardware session on new devices only.
     @objc private func handleAudioRouteChange(_ note: Notification) {
         guard let info = note.userInfo,
               let reasonRaw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
@@ -728,12 +730,13 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         DispatchQueue.main.async { [weak self] in
             guard let self = self, self.isActive else { return }
             if reason == .oldDeviceUnavailable {
-                if self.isPlaying {
+                self.wantsPlayback = false
+                if self.isPlaying || self.engineBooting || self.player?.timeControlStatus == .waitingToPlayAtSpecifiedRate {
                     self.pause()
                 }
-            } else if reason == .newDeviceAvailable || reason == .categoryChange {
+            } else if reason == .newDeviceAvailable {
                 self.invalidateAudioSessionCache()
-                if self.isPlaying {
+                if self.wantsPlayback && self.isPlaying {
                     self.activateAudioSession(force: true)
                 }
             }
@@ -742,7 +745,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
 
     /// Auto-recover stalled playback when NWPathMonitor detects Wi-Fi / 5G reconnection
     func recoverAfterNetworkReconnect() {
-        guard isActive else { return }
+        guard isActive, wantsPlayback else { return }
         if usingAudioEngine {
             if enginePlaying {
                 activateAudioSession()
@@ -758,7 +761,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             return
         }
         guard let p = player else { return }
-        if p.timeControlStatus != .playing && currentRate > 0 {
+        if p.timeControlStatus != .playing && currentRate > 0 && wantsPlayback {
             activateAudioSession()
             p.play()
             if abs(currentRate - 1.0) > 0.05 { p.rate = currentRate }
@@ -827,10 +830,13 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         if already && !force { return }
         do {
             let s = AVAudioSession.sharedInstance()
-            if s.category != .playback || s.mode != .default || force {
+            if s.category != .playback || s.mode != .default || !s.categoryOptions.isEmpty || force {
                 try s.setCategory(.playback, mode: .default, options: [])
             }
-            if abs(s.sampleRate - 48000.0) > 100.0 {
+            let isBluetooth = s.currentRoute.outputs.contains {
+                $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+            }
+            if !isBluetooth && abs(s.sampleRate - 48000.0) > 100.0 {
                 try? s.setPreferredSampleRate(48000)
             }
             // NOTE: Never force setPreferredIOBufferDuration(0.01) while WKWebView HLS video may be active;
@@ -2772,7 +2778,9 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         // with 180s burst buffering (lets cellular 4G/5G modem sleep for minutes!) instead of AVAudioEngine!
         let forceDirectEdge = (dict["forceDirectEdge"] as? Bool) == true
         if !dacEnabled && currentQuality != "lossless" {
-            let chosenFlat = !urlStr.isEmpty ? urlStr : fallback
+            // Never feed a cold chunked /api/music/download/ pipe to AVPlayer when Audio-Only HLS fallback is available!
+            let isColdDownloadPipe = urlStr.contains("/api/music/download/")
+            let chosenFlat = (isColdDownloadPipe && !fallback.isEmpty) ? fallback : (!urlStr.isEmpty ? urlStr : fallback)
             if !chosenFlat.isEmpty {
                 startPlayer(urlStr: chosenFlat, isLocal: false, position: pos, rate: rate)
                 return
@@ -2819,8 +2827,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             let asset = makeAudioAsset(url: url, isLocal: isLocal)
             item = AVPlayerItem(asset: asset)
         }
-        // Fast initial startup (2.0s) -> expands to 180.0s burst once playing so 4G/5G modem enters RRC_IDLE sleep!
-        item.preferredForwardBufferDuration = 2.0
+        // Safe initial startup buffer (15.0s) -> expands to 120.0s burst once playing so 4G/5G modem enters RRC_IDLE sleep!
+        item.preferredForwardBufferDuration = 15.0
         item.preferredMaximumResolution = CGSize(width: 1, height: 1)
         item.audioTimePitchAlgorithm = abs(rate - 1.0) > 0.05 ? .spectral : .timeDomain
 
@@ -2830,15 +2838,17 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         p.volume = 1.0
         player = p
         isActive = true
+        wantsPlayback = true
+        stallRetryCount = 0
 
         // Only attach MTAudioProcessingTap when DAC is enabled! Keeping tap unattached in Flat mode
         // preserves Apple's ultra-low-power hardware audio offload (3-5x less CPU & heat in pocket).
         let beginPlayback: () -> Void = { [weak self, weak p] in
-            guard let self = self, let p = p, p === self.player else { return }
+            guard let self = self, let p = p, p === self.player, self.wantsPlayback else { return }
             if position > 0.3 {
                 let tol = CMTime(seconds: 0.25, preferredTimescale: 600)
                 p.seek(to: CMTime(seconds: position, preferredTimescale: 600), toleranceBefore: tol, toleranceAfter: tol) { [weak self, weak p] _ in
-                    guard let self = self, let p = p, p === self.player else { return }
+                    guard let self = self, let p = p, p === self.player, self.wantsPlayback else { return }
                     p.playImmediately(atRate: rate)
                     self.updateNowPlaying()
                 }
@@ -2854,12 +2864,12 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             attachDacTapBeforePlay(item: item, completion: beginPlayback)
         }
 
-        // 2.5s Stall-to-Fallback Watchdog: if primary stream stalls before starting, seamlessly fall back to Audio-Only HLS!
+        // 6.5s Stall-to-Fallback Watchdog (4G/cold-start safe): fall back to Audio-Only HLS only if user still wants playback
         if !isLocal && !usedFallback && !fallbackUrlStr.isEmpty && fallbackUrlStr != urlStr {
             let watchVid = currentVideoId
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [weak self, weak p] in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6.5) { [weak self, weak p] in
                 guard let self = self, let p = p, p === self.player,
-                      self.isActive, !self.usingAudioEngine, !self.engineBooting,
+                      self.isActive, self.wantsPlayback, !self.usingAudioEngine, !self.engineBooting,
                       self.currentVideoId == watchVid, !self.usedFallback else { return }
                 let notPlayingYet = (p.timeControlStatus != .playing) || (p.currentItem?.status != .readyToPlay)
                 if notPlayingYet {
@@ -2872,8 +2882,8 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
         timeControlObs = p.observe(\.timeControlStatus, options: [.new]) { [weak self] pl, _ in
             DispatchQueue.main.async {
                 guard let self = self, pl === self.player, !self.usingAudioEngine, !self.engineBooting else { return }
-                if pl.timeControlStatus == .playing, let curItem = pl.currentItem, curItem.preferredForwardBufferDuration < 120.0 {
-                    curItem.preferredForwardBufferDuration = 180.0
+                if pl.timeControlStatus == .playing, let curItem = pl.currentItem, curItem.preferredForwardBufferDuration < 100.0 {
+                    curItem.preferredForwardBufferDuration = 120.0
                 }
                 self.updateNowPlaying()
                 self.pushStateEvent(isOffline: isLocal, forceInBg: true)
@@ -2900,7 +2910,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
                     }
                     let d = CMTimeGetSeconds(itm.duration)
                     if d.isFinite && d > 0 { self.currentDuration = d }
-                    if self.player?.timeControlStatus != .playing {
+                    if self.wantsPlayback && self.player?.timeControlStatus != .playing {
                         self.player?.play()
                         if abs(self.currentRate - 1.0) > 0.05 { self.player?.rate = self.currentRate }
                     }
@@ -2945,12 +2955,21 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
             }
         }
         stallObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemPlaybackStalled, object: item, queue: .main) { [weak self] _ in
-            guard let self = self, self.isActive else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-                guard let self = self, self.isActive, let pl = self.player else { return }
+            guard let self = self, self.isActive, self.wantsPlayback else { return }
+            let retryDelay = min(3.0, 1.2 + Double(self.stallRetryCount) * 0.6)
+            self.stallRetryCount = min(self.stallRetryCount + 1, 3)
+            DispatchQueue.main.asyncAfter(deadline: .now() + retryDelay) { [weak self] in
+                guard let self = self, self.isActive, self.wantsPlayback, let pl = self.player else { return }
                 if pl.timeControlStatus != .playing {
-                    pl.play()
-                    if abs(self.currentRate - 1.0) > 0.05 { pl.rate = self.currentRate }
+                    if self.stallRetryCount >= 3 && !self.usedFallback && !self.fallbackUrlStr.isEmpty {
+                        self.usedFallback = true
+                        self.startPlayer(urlStr: self.fallbackUrlStr, isLocal: false, position: self.currentPosition, rate: self.currentRate)
+                    } else {
+                        pl.play()
+                        if abs(self.currentRate - 1.0) > 0.05 { pl.rate = self.currentRate }
+                    }
+                } else {
+                    self.stallRetryCount = 0
                 }
             }
         }
@@ -2959,6 +2978,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     func pause() {
+        wantsPlayback = false
         if usingAudioEngine || engineBooting {
             if enginePlaying {
                 currentPosition = currentMainPositionLockedToWall()
@@ -2985,6 +3005,7 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     func resume() {
+        wantsPlayback = true
         activateAudioSession()
         if usingAudioEngine || engineBooting {
             engineBasePosition = currentPosition
@@ -3077,10 +3098,13 @@ final class NNNativeAudioEngine: NSObject, URLSessionDownloadDelegate {
     }
 
     func stop() {
+        wantsPlayback = false
         teardownPlayerOnly()
         isActive = false
         currentVideoId = ""
+        os_unfair_lock_lock(&decodeTokenLock)
         audioSessionActivated = false
+        os_unfair_lock_unlock(&decodeTokenLock)
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

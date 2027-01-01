@@ -118,10 +118,13 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
     func configureBackgroundAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
-            if session.category != .playback || session.mode != .default {
+            if session.category != .playback || session.mode != .default || !session.categoryOptions.isEmpty {
                 try session.setCategory(.playback, mode: .default, options: [])
             }
-            if abs(session.sampleRate - 48000.0) > 100.0 {
+            let isBluetooth = session.currentRoute.outputs.contains {
+                $0.portType == .bluetoothA2DP || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE
+            }
+            if !isBluetooth && abs(session.sampleRate - 48000.0) > 100.0 {
                 try? session.setPreferredSampleRate(48000)
             }
             try session.setActive(true)
@@ -134,10 +137,16 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         guard let info = notification.userInfo,
               let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
               let type = AVAudioSession.InterruptionType(rawValue: typeVal) else { return }
+        if type == .began {
+            NotificationCenter.default.post(name: Notification.Name("nnAudioInterruptionBegan"), object: nil)
+            return
+        }
         if type == .ended {
-            configureBackgroundAudioSession()
             let optsVal = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optsVal).contains(.shouldResume)
+            if shouldResume {
+                configureBackgroundAudioSession()
+            }
             NotificationCenter.default.post(
                 name: Notification.Name("nnAudioInterruptionEnded"),
                 object: nil,

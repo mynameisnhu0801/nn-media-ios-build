@@ -473,6 +473,11 @@ final class NNBrandSplashView: UIView {
                 self.waveLink = nil
                 self.sonicPlayer?.stop()
                 self.sonicPlayer = nil
+                // Restore exclusive .playback category immediately so .mixWithOthers never leaks!
+                let session = AVAudioSession.sharedInstance()
+                if session.categoryOptions.contains(.mixWithOthers) {
+                    try? session.setCategory(.playback, mode: .default, options: [])
+                }
                 self.removeFromSuperview()
             }
         }

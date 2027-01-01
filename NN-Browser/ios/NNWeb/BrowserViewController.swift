@@ -117,6 +117,8 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
     private var superStackSafeConstraints: [NSLayoutConstraint] = []
     private var superStackFullConstraints: [NSLayoutConstraint] = []
     private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+    private var transitionBgTaskId: UIBackgroundTaskIdentifier = .invalid
+    private var wasPlayingBeforeInterruption = false
     private var cachedSysHTTPCookies: [HTTPCookie] = []
     private var bgAudioPlayer: AVPlayer?
     private var bgAudioTimeObserver: Any?
@@ -383,8 +385,20 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         )
         NotificationCenter.default.addObserver(
             self,
+            selector: #selector(handleAudioInterruptionBegan(_:)),
+            name: Notification.Name("nnAudioInterruptionBegan"),
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
             selector: #selector(handleAudioInterruptionEnded(_:)),
             name: Notification.Name("nnAudioInterruptionEnded"),
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleGlobalAudioRouteChange(_:)),
+            name: AVAudioSession.routeChangeNotification,
             object: nil
         )
         verifyAccessSession()
@@ -731,7 +745,7 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         if audioSessionPrepared && !force { return }
         do {
             let s = AVAudioSession.sharedInstance()
-            if s.category != .playback || s.mode != .default {
+            if s.category != .playback || s.mode != .default || !s.categoryOptions.isEmpty {
                 try s.setCategory(.playback, mode: .default, options: [])
             }
             try s.setActive(true)
@@ -741,9 +755,53 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
         }
     }
 
+    private func pauseAllActivePlayersForRouteOrInterruption() {
+        currentMediaWantPlay = false
+        currentMediaPlaying = false
+        if NNNativeAudioEngine.shared.isActive {
+            NNNativeAudioEngine.shared.pause()
+        }
+        if let nv = nativeVideoView, nv.isActive {
+            nv.pause()
+        }
+        if bgAudioActive, let p = bgAudioPlayer {
+            p.pause()
+        }
+        let js = "(function(){try{if(typeof window.__nnRemoteCmd==='function')window.__nnRemoteCmd('pause');document.querySelectorAll('audio,video').forEach(function(m){try{m.pause();}catch(_){}});}catch(_){}})();"
+        mediaWebView?.evaluateJavaScript(js, completionHandler: nil)
+        updateNowPlayingCenter()
+    }
+
+    @objc private func handleGlobalAudioRouteChange(_ note: Notification) {
+        guard let info = note.userInfo,
+              let reasonRaw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
+              reason == .oldDeviceUnavailable else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.pauseAllActivePlayersForRouteOrInterruption()
+        }
+    }
+
+    @objc private func handleAudioInterruptionBegan(_ note: Notification) {
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.wasPlayingBeforeInterruption = NNNativeAudioEngine.shared.isPlaying
+                || self.currentMediaPlaying
+                || self.currentMediaWantPlay
+                || (self.bgAudioPlayer?.timeControlStatus == .playing)
+            if self.wasPlayingBeforeInterruption {
+                self.pauseAllActivePlayersForRouteOrInterruption()
+            }
+        }
+    }
+
     @objc private func handleAudioInterruptionEnded(_ note: Notification) {
         let shouldResume = (note.userInfo?["shouldResume"] as? Bool) ?? false
-        guard shouldResume else { return }
+        guard shouldResume && wasPlayingBeforeInterruption else {
+            wasPlayingBeforeInterruption = false
+            return
+        }
+        wasPlayingBeforeInterruption = false
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
             if NNNativeAudioEngine.shared.isActive {
@@ -1160,6 +1218,26 @@ final class BrowserViewController: UIViewController, WKNavigationDelegate, WKUID
                 // Never wake WKWebView/WebContent in background for periodic "state" ticks!
                 if UIApplication.shared.applicationState == .background && evType == "state" {
                     return
+                }
+                // Keep iOS awake during background track transitions (`ended` / `error`) so WKWebView JS can load the next track!
+                if evType == "ended" || evType == "error" {
+                    if self.transitionBgTaskId != .invalid {
+                        UIApplication.shared.endBackgroundTask(self.transitionBgTaskId)
+                        self.transitionBgTaskId = .invalid
+                    }
+                    let task = UIApplication.shared.beginBackgroundTask(withName: "nn-track-transition") { [weak self] in
+                        guard let self = self else { return }
+                        if self.transitionBgTaskId != .invalid {
+                            UIApplication.shared.endBackgroundTask(self.transitionBgTaskId)
+                            self.transitionBgTaskId = .invalid
+                        }
+                    }
+                    self.transitionBgTaskId = task
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+                        guard let self = self, self.transitionBgTaskId == task, task != .invalid else { return }
+                        UIApplication.shared.endBackgroundTask(task)
+                        self.transitionBgTaskId = .invalid
+                    }
                 }
                 guard let data = try? JSONSerialization.data(withJSONObject: evt),
                       let json = String(data: data, encoding: .utf8) else { return }

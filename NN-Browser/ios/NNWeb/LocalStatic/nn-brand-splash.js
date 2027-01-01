@@ -50,11 +50,12 @@
     ctx.closePath();
   }
 
-  function createBrandAudioController() {
+  function createBrandAudioController(getElapsedMs) {
     var disabled = location.pathname.indexOf('/watch') === 0;
     var audio = null;
     var playing = false;
     var finished = false;
+    var gestureBound = false;
 
     if (!disabled) {
       try {
@@ -64,17 +65,39 @@
         audio.setAttribute('playsinline', '');
         audio.setAttribute('webkit-playsinline', '');
         audio.muted = false;
-        audio.volume = 0.82;
+        audio.volume = 0.90;
       } catch {
         audio = null;
       }
     }
 
-    function startAtZeroOnly() {
+    function unbindGesture() {
+      if (!gestureBound) return;
+      gestureBound = false;
+      window.removeEventListener('pointerdown', onFirstGesture, true);
+      window.removeEventListener('touchstart', onFirstGesture, true);
+      window.removeEventListener('keydown', onFirstGesture, true);
+    }
+
+    function tryPlaySynced(offsetMs) {
       if (finished || playing || !audio) return;
-      // Professional audio policy: ONLY play cleanly from t=0.000s when the browser allows autoplay.
-      // Never start mid-animation after a delayed tap (which clips the intro and feels broken).
-      try { audio.muted = false; } catch {}
+      try {
+        audio.muted = false;
+        if (offsetMs > 40) {
+          if (audio.readyState >= 1) {
+            audio.currentTime = Math.min(3.1, offsetMs / 1000);
+          } else {
+            audio.addEventListener('loadedmetadata', function () {
+              if (!finished) {
+                var liveMs = typeof getElapsedMs === 'function' ? getElapsedMs() : offsetMs;
+                try { audio.currentTime = Math.min(3.1, liveMs / 1000); } catch {}
+              }
+            }, { once: true });
+          }
+        } else {
+          audio.currentTime = 0;
+        }
+      } catch {}
       var p;
       try {
         p = audio.play();
@@ -87,18 +110,38 @@
           return;
         }
         playing = true;
+        unbindGesture();
       };
       if (p && typeof p.then === 'function') {
         p.then(onStarted).catch(function () {
-          // Browser blocked autoplay (e.g. iOS Safari/Shortcut): stay cleanly silent instead of glitching!
+          // Browser blocked unmuted autoplay before gesture: arm instant synced unlock on first touch/click
+          if (!finished && !gestureBound) {
+            gestureBound = true;
+            window.addEventListener('pointerdown', onFirstGesture, { capture: true, passive: true });
+            window.addEventListener('touchstart', onFirstGesture, { capture: true, passive: true });
+            window.addEventListener('keydown', onFirstGesture, { capture: true, passive: true });
+          }
         });
       } else {
         onStarted();
       }
     }
 
+    function onFirstGesture() {
+      if (finished || playing) {
+        unbindGesture();
+        return;
+      }
+      var curMs = typeof getElapsedMs === 'function' ? getElapsedMs() : 0;
+      if (curMs < 2600) {
+        tryPlaySynced(curMs);
+      } else {
+        unbindGesture();
+      }
+    }
+
     function waitReady(cb) {
-      if (!audio || audio.readyState >= 2) {
+      if (!audio || audio.readyState >= 3) {
         cb();
         return;
       }
@@ -106,21 +149,21 @@
       var finishWait = function () {
         if (done) return;
         done = true;
+        audio.removeEventListener('canplaythrough', finishWait);
         audio.removeEventListener('canplay', finishWait);
-        audio.removeEventListener('loadeddata', finishWait);
         audio.removeEventListener('error', finishWait);
         cb();
       };
+      audio.addEventListener('canplaythrough', finishWait, { once: true });
       audio.addEventListener('canplay', finishWait, { once: true });
-      audio.addEventListener('loadeddata', finishWait, { once: true });
       audio.addEventListener('error', finishWait, { once: true });
       try { audio.load(); } catch {}
-      setTimeout(finishWait, 120);
+      setTimeout(finishWait, 380);
     }
 
     return {
       waitReady: waitReady,
-      start: startAtZeroOnly,
+      start: function () { tryPlaySynced(0); },
       getAudioMs: function () {
         if (!playing || !audio || audio.paused || audio.ended) return -1;
         var ct = audio.currentTime;
@@ -128,6 +171,7 @@
       },
       destroy: function () {
         finished = true;
+        unbindGesture();
         if (audio) {
           try { audio.pause(); audio.removeAttribute('src'); } catch {}
           audio = null;
@@ -243,7 +287,7 @@
     var startTs = 0;
     var virtualElapsed = 0;
     var revealedUnderlying = false;
-    var soundCtrl = createBrandAudioController();
+    var soundCtrl = createBrandAudioController(function () { return virtualElapsed; });
 
     function render(now) {
       var vpNow = measureViewport();
@@ -254,8 +298,8 @@
         startTs = now;
       }
       var audioMs = soundCtrl.getAudioMs();
-      if (audioMs >= 0) {
-        virtualElapsed = audioMs;
+      if (audioMs >= 0 && audioMs >= virtualElapsed - 60) {
+        virtualElapsed = Math.max(virtualElapsed, audioMs);
       } else {
         virtualElapsed = Math.max(virtualElapsed, now - startTs);
       }

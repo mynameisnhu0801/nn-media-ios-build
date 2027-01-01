@@ -444,7 +444,7 @@ final class NNNativeVideoPlayerView: UIView {
 
     private func configureAudioSession() {
         let session = AVAudioSession.sharedInstance()
-        if session.category != .playback || session.mode != .default {
+        if session.category != .playback || session.mode != .default || !session.categoryOptions.isEmpty {
             try? session.setCategory(.playback, mode: .default, options: [])
         }
         try? session.setActive(true)

@@ -135,6 +135,7 @@ final class CocCocVideoPlayerController: UIViewController {
         super.viewWillDisappear(animated)
         if isBeingDismissed {
             cleanupPlayer()
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
             AppDelegate.applyOrientation(.portrait, preferred: .portrait)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
                 AppDelegate.orientationMask = .allButUpsideDown
@@ -225,6 +226,7 @@ final class CocCocVideoPlayerController: UIViewController {
         item.audioTimePitchAlgorithm = .spectral
         player = AVPlayer(playerItem: item)
         NotificationCenter.default.addObserver(self, selector: #selector(itemDidFinishPlaying), name: .AVPlayerItemDidPlayToEndTime, object: item)
+        NotificationCenter.default.addObserver(self, selector: #selector(handleAudioRouteChange(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         playerLayer = AVPlayerLayer(player: player)
         playerLayer.videoGravity = .resizeAspect
         playerLayer.frame = view.bounds
@@ -488,9 +490,9 @@ final class CocCocVideoPlayerController: UIViewController {
             hudProgressBg.widthAnchor.constraint(equalToConstant: 132)
         ])
 
-        // Double-Tap Left & Right Seek Pills
-        for (lbl, text) in [(leftSeekHud, "⏪ -10s"), (rightSeekHud, "⏩ +10s")] {
-            lbl.text = "  \(text)  "
+        // Double-Tap Left & Right Seek Pills (crisp monochrome NNIconKit vector attachment, zero emojis)
+        for (lbl, kind, text) in [(leftSeekHud, NNIconKind.seekBackward, "-10s"), (rightSeekHud, NNIconKind.seekForward, "+10s")] {
+            lbl.attributedText = Self.makeSeekBadgeAttributed(kind: kind, label: text)
             lbl.font = .boldSystemFont(ofSize: 16)
             lbl.textColor = .white
             lbl.backgroundColor = UIColor(white: 0, alpha: 0.65)
@@ -544,10 +546,10 @@ final class CocCocVideoPlayerController: UIViewController {
         let ratio = x / w
         if ratio < 0.38 {
             seekBy(deltaSec: -10)
-            flashDoubleTapHud(leftSeekHud, text: "  ⏪ -10s  ")
+            flashDoubleTapHud(leftSeekHud, kind: .seekBackward, text: "-10s")
         } else if ratio > 0.62 {
             seekBy(deltaSec: 10)
-            flashDoubleTapHud(rightSeekHud, text: "  ⏩ +10s  ")
+            flashDoubleTapHud(rightSeekHud, kind: .seekForward, text: "+10s")
         } else {
             playPauseTapped()
         }
@@ -611,7 +613,7 @@ final class CocCocVideoPlayerController: UIViewController {
                 pendingSeekSec = max(0, min(maxDur, panStartTimeSec + deltaSec))
                 let diff = Int(round(pendingSeekSec - panStartTimeSec))
                 let sign = diff >= 0 ? "+" : ""
-                let icon = diff >= 0 ? "⏩" : "⏪"
+                let icon = diff >= 0 ? "ff" : "rw"
                 let pct = maxDur > 0 ? Float(pendingSeekSec / maxDur) : 0
                 seekSlider.value = pct
                 curTimeLabel.text = formatTime(pendingSeekSec)
@@ -650,14 +652,15 @@ final class CocCocVideoPlayerController: UIViewController {
     private func showGestureHUD(icon: String, text: String, progress: Float) {
         hideHudWork?.cancel()
         let kind: NNIconKind
-        if icon.contains("☀") { kind = .sunLight }
-        else if icon.contains("🔇") { kind = .volumeMute }
-        else if icon.contains("🔊") || icon.contains("🔉") { kind = .volumeUp }
-        else if icon.contains("⚡") { kind = .speedBolt }
-        else if icon.contains("⛶") { kind = .aspectExpand }
-        else if icon.contains("↻") { kind = .rotateArrow }
-        else if icon.contains("🔓") { kind = .unlock }
-        else if icon.contains("🔒") { kind = .lock }
+        if icon.contains("☀") || icon == "sun" { kind = .sunLight }
+        else if icon.contains("🔇") || icon == "mute" { kind = .volumeMute }
+        else if icon.contains("🔊") || icon.contains("🔉") || icon == "vol" { kind = .volumeUp }
+        else if icon.contains("⚡") || icon == "speed" { kind = .speedBolt }
+        else if icon.contains("⛶") || icon == "aspect" { kind = .aspectExpand }
+        else if icon.contains("↻") || icon == "rotate" { kind = .rotateArrow }
+        else if icon.contains("🔓") || icon == "unlock" { kind = .unlock }
+        else if icon.contains("🔒") || icon == "lock" { kind = .lock }
+        else if icon.contains("⏪") || icon == "rw" { kind = .seekBackward }
         else { kind = .seekForward }
         hudIconView.image = NNIconKit.image(kind, size: 22, strokeWidth: 1.95)
         hudTextLabel.text = text
@@ -676,8 +679,22 @@ final class CocCocVideoPlayerController: UIViewController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.65, execute: w)
     }
 
-    private func flashDoubleTapHud(_ lbl: UILabel, text: String) {
-        lbl.text = text
+    private static func makeSeekBadgeAttributed(kind: NNIconKind, label: String) -> NSAttributedString {
+        let out = NSMutableAttributedString(string: "   ")
+        let att = NSTextAttachment()
+        let img = NNIconKit.image(kind, size: 17, strokeWidth: 2.0)
+        att.image = img.withTintColor(.white, renderingMode: .alwaysOriginal)
+        att.bounds = CGRect(x: 0, y: -3, width: 17, height: 17)
+        out.append(NSAttributedString(attachment: att))
+        out.append(NSAttributedString(
+            string: " \(label)   ",
+            attributes: [.font: UIFont.boldSystemFont(ofSize: 16), .foregroundColor: UIColor.white]
+        ))
+        return out
+    }
+
+    private func flashDoubleTapHud(_ lbl: UILabel, kind: NNIconKind, text: String) {
+        lbl.attributedText = Self.makeSeekBadgeAttributed(kind: kind, label: text)
         lbl.alpha = 1
         lbl.transform = CGAffineTransform(scaleX: 0.88, y: 0.88)
         UIView.animate(withDuration: 0.16, animations: {
@@ -730,6 +747,18 @@ final class CocCocVideoPlayerController: UIViewController {
 
     @objc private func closeTapped() {
         dismiss(animated: true)
+    }
+
+    @objc private func handleAudioRouteChange(_ note: Notification) {
+        guard let info = note.userInfo,
+              let reasonRaw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: reasonRaw),
+              reason == .oldDeviceUnavailable else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            self.player?.pause()
+            self.playPauseBtn.setImage(NNIconKit.image(.play, size: 30, strokeWidth: 2.3), for: .normal)
+        }
     }
 
     @objc private func itemDidFinishPlaying() {
